@@ -1,0 +1,87 @@
+/*
+ * Qiyos — kirish sahifasi: bitta ekran, O'zbekiston nuqtali xaritasi va ikki bo'lim.
+ *   Rang faqat xaritada va bo'lim belgisida: zumrad — ko'chmas mulk, binafsha — mashina va texnika. Qolgani kulrang-siyoh.
+ */
+body.site-portal {
+  --p-bg: #0b0d12; --p-surface: #12151c; --p-surface-2: #181c25;
+  --p-text: #eef1f6; --p-text-2: #aab2c0; --p-muted: #7d8596;
+  --p-line: rgba(238, 241, 246, .08); --p-line-2: rgba(238, 241, 246, .14);
+  --re: #34d399; --tx: #a99bff;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  background: var(--p-bg); color: var(--p-text); overflow-x: hidden;
+}
+.site-portal ::selection { background: #34d399; color: #0b0d12; }
+.site-portal a { color: inherit; text-decoration: none; }
+.site-portal .wrap { max-width: 1320px; }
+.site-portal .brand { color: #fff; }
+
+/* ---------- Yuqori panel --------------------------------------------------- */
+.q-nav { position: absolute; inset: 0 0 auto; z-index: 5; }
+.q-nav-in { display: flex; align-items: center; justify-content: space-between; height: 76px; }
+.q-nav .brand-mark b { font-size: 24px; font-weight: 700; }
+.q-fv { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--p-text-2); transition: color .15s, background-color .15s; }
+.q-fv:hover { color: #fff; background: rgba(255, 255, 255, .06); }
+
+/* ---------- Bosh qism ------------------------------------------------------ */
+.hero { position: relative; display: flex; flex-direction: column; min-height: max(100vh, 720px); overflow: hidden; isolation: isolate; }
+.terrain { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.hero.is-pick { cursor: pointer; }
+.hero-fade { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(11, 13, 18, .9) 0%, rgba(11, 13, 18, .6) 30%, rgba(11, 13, 18, 0) 50%); }
+.hero-in { flex: 1; display: flex; align-items: center; padding-top: 108px; padding-bottom: 32px; pointer-events: none; }
+.hero-copy { max-width: 560px; pointer-events: auto; }
+.hero h1 { margin: 0; font-size: clamp(44px, 5.4vw, 76px); line-height: 1.02; font-weight: 600; letter-spacing: -.04em; color: #fff; text-wrap: balance; }
+.hero-lead { margin: 24px 0 0; max-width: 480px; font-size: 18px; line-height: 1.6; color: var(--p-text-2); }
+
+.hero-doors { display: grid; gap: 12px; margin-top: 40px; }
+.hdoor { --a: 52, 211, 153; border-radius: 14px; border: 1px solid var(--p-line-2); background: var(--p-surface); transition: border-color .2s, background-color .2s; }
+.hdoor-tx { --a: 169, 155, 255; }
+.hdoor:hover, .hdoor:focus-within { border-color: rgba(var(--a), .5); background: var(--p-surface-2); }
+.hdoor-main { display: flex; align-items: center; gap: 14px; padding: 16px 20px 12px 16px; border-radius: 13px 13px 0 0; }
+.hdoor-main > i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: rgba(var(--a), .12); color: rgb(var(--a)); }
+.hdoor-main > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.hdoor b { font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: #fff; }
+.hdoor small { font-size: 13px; color: var(--p-muted); font-variant-numeric: tabular-nums; }
+.hdoor-main > .icon { flex: none; color: var(--p-muted); transition: transform .2s var(--ease), color .2s; }
+.hdoor-main:hover > .icon { transform: translateX(3px); color: #fff; }
+.hdoor-acts { display: flex; gap: 4px; padding: 0 12px 12px 66px; }
+.hdoor-acts a { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13.5px; font-weight: 500; color: var(--p-text-2); transition: color .15s, background-color .15s; }
+.hdoor-acts a:hover { color: #fff; background: rgba(255, 255, 255, .07); }
+.hdoor-acts .icon { color: var(--p-muted); }
+.site-portal a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.hero-space { flex: none; }
+.hero-note { position: relative; margin: 0 auto; padding-bottom: 28px; font-size: 13px; color: var(--p-muted); }
+
+[data-rv] { opacity: 0; transform: translateY(16px); transition: opacity .7s var(--ease) var(--d, 0s), transform .7s var(--ease) var(--d, 0s); }
+[data-rv].is-in { opacity: 1; transform: none; }
+
+/* ---------- Moslashuv ------------------------------------------------------- */
+@media (max-width: 1240px) {
+  .hero-copy { max-width: 440px; }
+  .hero h1 { font-size: clamp(44px, 5.6vw, 60px); }
+  .hero-lead { font-size: 17px; }
+}
+@media (max-width: 860px) {
+  .hero { min-height: 0; }
+  .hero-fade { display: none; }
+  .hero-in { flex: none; padding-top: 96px; padding-bottom: 0; }
+  .hero-copy { max-width: 600px; }
+  .hero-space { height: clamp(280px, 72vw, 460px); }
+}
+@media (max-width: 720px) {
+  .q-nav-in { height: 64px; }
+  .q-nav .brand-mark b { font-size: 21px; }
+  .hero-in { padding-top: 84px; }
+  .hero h1 { font-size: clamp(36px, 10.5vw, 48px); }
+  .hero-lead { font-size: 16px; margin-top: 16px; }
+  .hero-doors { margin-top: 28px; }
+  .hdoor-acts { padding-left: 12px; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-rv] { opacity: 1; transform: none; transition: none; }
+}
+@media print {
+  .terrain, .hero-fade { display: none; }
+  body.site-portal { background: #fff; color: #000; }
+}

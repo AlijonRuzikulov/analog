@@ -1,11 +1,62 @@
-# Analoglar bazasi
+# Qiyos
 
-Qiyosiy yondashuv uchun **analoglar (o'xshash obyektlar) bazasi**: analoglarni qo'lda yoki Excel/CSV orqali
-yig'ish, dashboardda narxlarni kuzatish va baholanayotgan obyekt uchun **shu hudud va yaqin shaharlardan**
-eng mos analoglarni tanlab, tuzatishlarni hisoblash.
+**Qiyos** — baholovchining o'z narx bazasi. Bitta veb-sayt, ikki bo'lim: ko'chmas mulk (zumrad rang) va
+mashina va texnika (binafsha rang). Narxlar shu yerga yig'iladi (qo'lda yoki Excel dan), baholashda esa
+fair-valuejs ularni analog sifatida oladi. Kirish sahifasidagi ikki tugma to'g'ridan-to'g'ri o'sha bo'limning
+narxlar jadvaliga (katalogiga) olib boradi:
 
-[fair-valuejs](https://github.com/AlijonRuzikulov/fair-valuejs) bilan bir xil hududlar ma'lumotnomasi
-(viloyat/tuman id lari) va bir xil maydon nomlari ishlatiladi, shuning uchun keyin ikkalasini ulash oson.
+| Bo'lim | Manzil | Nima uchun |
+|---|---|---|
+| Kirish sahifasi | `/` — `index.html` | Bitta ekran: O'zbekiston nuqtali xaritasi (3D, jonli) va ikki bo'lim — katalog, qo'shish, Excel dan yuklash |
+| **Ko'chmas mulk** | `/mulk/` | Savdo, ofis, noturar joy, ombor, ishlab chiqarish binosi, kvartira, hovli uy, yer uchastkasi |
+| **Mashina va texnika** | `/texnika/` | Yengil va yuk avtomobili, avtobus, maxsus texnika, qishloq xo'jaligi texnikasi, dastgohlar, uskunalar |
+
+Bo'limlarda chap tomonda qorong'i yon panel bor: bo'lim almashtirgichi, "Yangi yozuv" tugmasi (`N`), menyu,
+Markaziy bank kursi, Excel va zaxira. Yuqorida qidiruv (`/`). Logotip kirish sahifasiga qaytaradi.
+Ikkala bo'lim bitta koddan ishlaydi. Farqi — har biriga alohida "domen" fayli (toifalar, maydonlar, hisob)
+va rangi. Bazalari alohida. Eski havolalar (`/#/analog/5` kabi) avtomatik ko'chmas mulk bo'limiga o'tadi.
+
+## fair-valuejs bilan bir xil xususiyatlar
+
+Analog fair-valuejs'dagi obyektga tortilganda maydonlar mos kelishi uchun nomlar ham, tanlov ro'yxatlari ham
+fair-valuejs'dagidek:
+
+- **Ko'chmas mulk** — `real_estates` jadvali va `RealEstateReport.OPTIONS`:
+  - toifalar fair-valuejs'dagi "Foydalanish maqsadi" (`function`) ro'yxati, masalan "Noturar joy (savdo)", "Ombor", "Ishlab chiqarish binosi";
+  - maydonlar `total_area`, `useful_area`, `built_up_area`, `living_area`, `land_area`, `floors_total`, `floor`, `rooms`, `year_built`, `cadastral_number`;
+  - tanlovlar o'sha ro'yxatlardan: qurilish turi (`construction`), ta'mir holati (`repair`), arxitektura uslubi, maxsus qulayliklar, yer huquqi, mulkchilik shakli, alohida bino, qurilish tugallanganligi.
+- **Texnika** — `vehicles` jadvali (`brand`, `model`, `year_made`, `body_type`, `color`, `mileage`, `engine_volume`, `fuel_type`, `transmission`, `condition`)
+  va `assets` jadvali (`category`, `manufacturer`, `model`, `quantity`, `unit`).
+  Yoqilg'i va uzatmalar qutisi kalitlari fair-valuejs'dagidek: `petrol`, `methane`, `diesel`… va `manual`, `automatic`, `robot`, `cvt`.
+
+Har bir analog sahifasida **"fair-valuejs uchun"** bloki bor: analog fair-valuejs maydon nomlari bilan
+(JSON: `analog` qatori va `real_estate` yoki `vehicles`/`assets` obyekti). Uni nusxalash yoki yuklab olish mumkin.
+Katalogda bir nechta analogni belgilab, hammasini bir faylda olish ham mumkin.
+
+## Dizayn
+
+- **Nom va logotip:** "qiyos" — ikki kesishgan halqa (ikki narx), kesishmasi zumrad→binafsha. Favicon ham shu.
+- **Ranglar:** qobiq qorong'i (`#0b0d12`), ish maydoni och. Ko'chmas mulk — zumrad (`#0b9e6f`), texnika — binafsha (`#6c5ce7`).
+- **Chizmalar:** rasm o'rnida har bir yozuvning o'z ma'lumotidan chizilgan texnik chizmasi chiqadi (`js/art.js`):
+  qavatlar soni, turgan qavat, bino turi; avtomobil kuzovi, yuk mashinasi va maxsus texnika turi.
+  Rasm yuklansa, chizma o'rniga rasm ko'rinadi. Qo'shish formasida chizma kiritilayotgan ma'lumotga qarab jonli o'zgaradi.
+- **Marka va model:** qo'shish formasida ro'yxat ochiladi — avval O'zbekistonda ommabop markalar (Chevrolet, BYD, Kia,
+  Hyundai, Chery, Lada, Toyota, Ravon, Haval…), keyin boshqalar, keyin bazada uchragan nomlar (nechta bori bilan).
+  Model ro'yxati tanlangan markaga qarab chiqadi. Ro'yxatda yo'q nomni yozish ham mumkin.
+
+Kirish sahifasidagi xarita:
+- O'zbekiston chegarasi (soddalashtirilgan, ±15 km; So'x anklavi bilan) ichidagi nuqtalar to'ri. Nuqtalar qurilma
+  pikseliga tekislangan va o'lchami to'r qadamiga bog'liq — har ekranda tiniq. Davlat chegarasi ingichka chiziq.
+- 12 viloyat va Qoraqalpog'iston: chegaralari nuqta-chiziq, nomlari xaritada. Har nuqta eng yaqin tuman markazining
+  viloyatiga tegishli, shuning uchun viloyat chegaralari taxminiy (±10–20 km). Nomlar ustma-ust tushsa biroz suriladi.
+- O'z yozuvlaringiz bor tumanlar cho'qqi bo'lib ko'tariladi (yozuv qancha ko'p — shuncha baland), nur navbat bilan
+  shu tumanlar ustida turadi (yozuv hali yo'q bo'lsa — katta shaharlar ustida). Sichqoncha cho'qqiga borsa tuman nomi
+  chiqadi, bossa — o'sha tuman katalogi ochiladi. Bo'lim tugmasi ustiga kelinsa, xarita shu bo'lim yozuvlarini
+  ko'rsatadi (rangi ham o'zgaradi). Toshkentdan sekin to'lqin tarqalib turadi.
+
+Harakatni kamaytirish yoqilgan bo'lsa (`prefers-reduced-motion`), animatsiyalar o'chadi va xarita bitta kadr bo'lib chiziladi.
+Namuna (to'qima) ma'lumot yo'q: bazada faqat o'zingiz kiritgan yoki yuklagan yozuvlar bo'ladi. Avvalgi versiyadan
+brauzerda qolgan namuna yozuvlar ochilganda avtomatik o'chiriladi.
 
 ## Ishga tushirish
 
@@ -15,114 +66,80 @@ Server ham, yig'ish (build) bosqichi ham kerak emas.
 python -m http.server 8770 --directory D:\analog
 ```
 
-So'ng brauzerda <http://localhost:8770> ni oching. GitHub Pages ham bo'ladi: *Settings → Pages → main / root*.
+So'ng brauzerda <http://localhost:8770> ni oching — kirish sahifasi chiqadi.
+GitHub Pages'da ham ishlaydi: *Settings → Pages → main / root* (kirish `…/analog/`, bo'limlar `…/analog/mulk/` va `…/analog/texnika/`).
 
-> `index.html` ni to'g'ridan-to'g'ri (ikki marta bosib) ochsa ham ishlaydi, lekin xarita plitkalari
-> `file://` dan yuklanmasligi mumkin — server orqali ochgan ma'qul.
+> Yangi versiya chiqqanda eski sahifa ko'rinib qolsa: **Ctrl+F5** (keshsiz qayta yuklash).
 
-## Sahifalar
+## Bo'lim sahifalari (ikkalasida bir xil)
 
 | Sahifa | Nima qiladi |
 |---|---|
-| **Dashboard** | Median 1 m² narxi, oxirgi 3 oy dinamikasi, viloyat/tuman bo'yicha narxlar, oylik trend, bozor indeksi (% oyiga), xarita, hududlar narx indeksi, ma'lumot sifati |
-| **Analoglar** | Ro'yxat, qidiruv, filtrlar, saralash, CSV eksport, ommaviy arxiv/o'chirish, tanlanganlarni qiyosiy tahlilga yuborish |
-| **Qo'shish** | Qo'lda kiritish: xaritadan koordinata, hudud medianasi bilan tezkor tekshiruv, "Saqlash va yana qo'shish" (hudud, sana, manba eslab qolinadi) |
-| **Import** | Excel'dan nusxa olib qo'yish yoki CSV fayl: ustunlar avtomatik taniladi, xatolar qatorma-qator ko'rsatiladi, kurs cbu.uz dan sana bo'yicha olinadi |
-| **Qiyosiy tahlil** | Obyekt → nomzodlar (shu hudud, yaqin shaharlar), tuzatishlar jadvali, joylashuv koeffitsienti, natija; Excel/Word'ga nusxa |
-| **Sozlamalar** | Hisob parametrlari, USD kursi, JSON zaxira/tiklash, namuna (sinov) ma'lumot |
+| **Katalog** (bo'limning bosh sahifasi) | Toifa yorliqlari; chap panelda filtrlar: qidiruv, viloyat → tuman, narx, maydon/yil/probeg oralig'i, qurilish turi/ta'mir yoki marka/yoqilg'i/uzatma, narx turi, sana, holat, ma'lumot sifati. Ko'rinishlar: kartochka, jadval, xarita. Saralash, Excel. Belgilanganlar bilan: fair-valuejs JSON, Excel, arxiv, o'chirish. Telefonda filtrlar chiqma panelda |
+| **Analog sahifasi** | Rasmlar galereyasi (kattalashtirish), narx kartasi (USD, so'm, 1 m²), guruh medianasiga nisbatan o'rni (Q1–Q3 shkalasi), barcha xususiyatlar, joylashuv xaritasi, tekshiruv, o'xshash analoglar, fair-valuejs uchun JSON, chop etish |
+| **Qo'shish** | Bo'limlar bo'yicha forma, chapda bo'limlar navigatsiyasi. Toifa plitalari: toifaga qarab kerakli maydonlar chiqadi. Joylashuv (ko'chmas mulk): mo'ljal tanlansa xaritada o'zi belgilanadi, manzil o'zi yoziladi. Marka tanlansa (texnika) modellar ro'yxati chiqadi. Rasmlar: tashlash yoki tanlash, asosiy rasm. Tezkor narx tekshiruvi va to'ldirilganlik ko'rsatkichi |
+| **Import** | Excel'dan nusxa yoki CSV: ustunlar avtomatik taniladi (o'zbek/rus sinonimlari), xatolar qatorma-qator ko'rsatiladi |
+| **Sozlamalar** | Savdolashish %, chetga chiqqan narx chegarasi, eskirish muddati, baholovchi; USD kursi (cbu.uz), zaxira nusxa (rasmlar bilan) va tiklash, bazani tozalash |
 
-## Ma'lumot tuzilmasi (bitta analog)
+## O'xshash obyektlar
 
-| Maydon | CSV ustuni | Majburiy | Izoh |
-|---|---|---|---|
-| `type` | `tur` | ha | `flat` kvartira, `house` hovli uy, `commercial` noturar, `warehouse` ombor, `land` yer |
-| `deal` | `narx_turi` | | `offer` taklif (e'lon) yoki `sale` bitim (sotilgan) |
-| `region_id` | `viloyat` | ha | fair-valuejs `regions.js` id si |
-| `district_id` | `tuman_shahar` | tavsiya | Yaqin shaharlar va hudud indeksi shunga tayanadi |
-| `address`, `landmark` | `manzil`, `moljal` | | |
-| `lat`, `lng` | `lat`, `lng` | | Bo'lmasa tuman markazi olinadi (taxminiy) |
-| `price`, `currency` | `narx`, `valyuta` | ha | `USD` yoki `UZS` |
-| `usd_rate` | `kurs` | | Bo'sh bo'lsa — e'lon sanasidagi Markaziy bank kursi |
-| `area` | `maydon_m2` | ha | Umumiy maydon |
-| `land_area` | `yer_m2` | | Hovli va yer uchun |
-| `rooms`, `floor`, `floors_total`, `year_built` | `xonalar`, `qavat`, `qavatlar`, `qurilgan_yil` | | |
-| `wall_material`, `condition` | `devor`, `tamir` | | Ta'mir: Juda yaxshi / Yaxshi / Qoniqarli / Qoniqarsiz / Avariya holatda |
-| `communications` | `kommunikatsiyalar` | | elektr, gaz, suv, kanalizatsiya, isitish, issiq suv |
-| `source`, `url` | `manba`, `havola` | tavsiya | olx.uz, uybor.uz, notarial bitim… |
-| `listed_at` | `sana` | tavsiya | E'lon yoki bitim sanasi — bozor sharoiti tuzatishi shundan |
-| `title`, `note`, `author` | `nomi`, `izoh`, `kiritgan` | | |
+Yozuv sahifasida bazadagi eng o'xshash 4 ta yozuv ko'rsatiladi. Ko'chmas mulkda — shu toifa, shu hudud va yaqin
+shaharlar; texnikada — shu model, keyin shu marka. Qiymat hisobi (tuzatishlar jadvali) bu yerda qilinmaydi:
+analoglar fair-valuejs'ga olinadi va hisob o'sha yerdagi "Qiyosiy yondashuv — analoglar" bo'limida tuziladi.
 
-Hisoblanadigan (saqlanmaydigan) qiymatlar: narx USD va so'mda, 1 m² narxi.
-Shablon: [`data/analog-shablon.csv`](data/analog-shablon.csv) (`#` bilan boshlangan qatorlar o'qilmaydi).
+## Import shablonlari
 
-## Yaqin shahardan analog qanday olinadi
+- Ko'chmas mulk: [`data/analog-shablon.csv`](data/analog-shablon.csv)
+- Texnika: [`data/texnika-shablon.csv`](data/texnika-shablon.csv)
 
-1. **Nomzodlar.** Shu turdagi, tanlangan davrdagi (standart 12 oy) analoglar. Masofa obyekt nuqtasidan
-   (yoki tuman markazidan) hisoblanadi.
-2. **Darajalar.** *Shu hudud* → *viloyat ichida, radiusda* → *qo'shni viloyat, radiusda*. Radiusdan tashqaridagilar
-   faqat alohida belgi bilan ko'rsatiladi.
-3. **O'xshashlik.** Maydon farqi, xonalar, ta'mir, masofa, e'lon yoshi va **bozor darajasi farqi** hisobga olinadi.
-   Oxirgisi muhim: Parkent uchun 30 km dagi Toshkent shahri kvartirasi masofada yaqin, lekin narxi ikki baravar
-   farq qiladi va −60 % tuzatish talab qiladi. Bunday analog Chirchiq yoki Nurafshondagidan pastroq o'ringa tushadi.
-4. **Joylashuv koeffitsienti.** `k = L(obyekt hududi) / L(analog hududi)`, bu yerda `L` — shu turdagi analoglarning
-   median 1 m² narxi. Tumanda kamida 3 ta analog bo'lsa tuman medianasi olinadi, bo'lmasa viloyatniki.
-   `k` ni har bir analog uchun qo'lda o'zgartirish mumkin.
-5. **Tuzatishlar** (ketma-ket ko'paytiriladi, fair-valuejs kabi): savdolashish (taklif narxiga −5 %),
-   bozor sharoiti `(1 + indeks)^oylar`, joylashuv `k − 1`, maydon `(S analog / S obyekt)^b`,
-   ta'mir (eskirish farqi), kommunikatsiyalar (har biri 1 %).
-6. **Natija.** Vazn = `1 / (1 + yalpi tuzatish)`; vaznli 1 m² × maydon. Ogohlantirishlar: 3 tadan kam analog,
-   variatsiya 20 % dan yuqori, yalpi tuzatish 40 % dan katta, sanasi yo'q analog.
-
-Bu sahifadagi natija **dastlabki**: analoglarni tanlash va tekshirish uchun. Hisobotdagi yakuniy jadval
-fair-valuejs dagi "Qiyosiy yondashuv — analoglar" bo'limida tuziladi.
+Shablonni saytdagi *Import → Shablon* tugmasi bilan ham yuklab olish mumkin. `#` bilan boshlangan qatorlar o'qilmaydi.
 
 ## Tavsiyalar
 
-**Yig'ish**
-- Analogni bir marta bazaga kiriting va boshqa baholashlarda qayta ishlating. Har bir yangi baholash
-  bazani boyitadi: 3–4 oyda asosiy shaharlar bo'yicha o'z narx indeksingiz paydo bo'ladi.
-- Har bir analogda kamida 6 ta maydon bo'lsin: **tur, tuman/shahar, narx + valyuta, maydon, sana, manba/havola**.
-  Sanasiz analogni vaqt bo'yicha tuzatib bo'lmaydi, tumansiz analog esa yaqin shaharlar tahliliga kirmaydi.
-- Bitim narxlari (notarial, bank garovi, auksion) taklif narxidan qimmatli — ularni `bitim` deb belgilang.
-- OLX e'lonlari tez o'chadi: havola bilan birga skrinshot yoki PDF ni umumiy papkada saqlang
-  (fayl nomi = analog `#id`). Tekshiruvchi so'rasa, dalil bo'ladi.
-- Katta shaharlarda (ayniqsa Toshkentda) aniq koordinata kiriting: tuman markazlari ±5–15 km taxminiy.
-
-**Yaqin shaharlar**
-- Tartib: shu tuman/shahar → viloyatdagi o'xshash shaharlar → qo'shni viloyat. Masofa yolg'iz mezon emas.
-- Joylashuv tuzatishi ±30 % dan oshsa yoki yalpi tuzatish 40 % dan katta bo'lsa, analogni almashtirgan ma'qul.
-- Turlarni aralashtirmang: kvartira, hovli, noturar joy va yer uchun indeks alohida hisoblanadi.
-
-**Sifat**
-- Haftada bir marta dashboarddagi "Ma'lumot sifati" ni ko'rib chiqing: takroriylar, chetga chiqqan narxlar
-  (±35 %), sanasizlar. 12 oydan eskilarni arxivlang, o'chirmang — trend uchun kerak.
-- Bozor indeksini (% oyiga) oyiga bir marta bazadan yangilab, qiyosiy tahlilda ishlating.
-
-**Jamoa uchun**
-- Hozir ma'lumot faqat shu brauzerda (`localStorage`) saqlanadi. Jamoa bitta bazada ishlashi uchun keyingi qadam —
-  umumiy server bazasi (fair-valuejs dagi server qismi yoki Cloudflare D1). Ungacha: har hafta JSON zaxira oling
-  va bitta mas'ul xodim jamoa fayllarini *Sozlamalar → Zaxiradan tiklash → qo'shish* orqali birlashtirsin.
-- Keyingi integratsiya: qiyosiy tahlilda tanlangan analoglarni bir tugma bilan fair-valuejs obyektiga o'tkazish.
+- Analogni bir marta kiriting va boshqa baholashlarda qayta ishlating — fair-valuejs ularni analog sifatida oladi.
+- Kamida: toifa, tuman/shahar, narx + valyuta, sana va asosiy o'lchov (maydon yoki marka, model, yil).
+  Sanasiz analog vaqt bo'yicha tuzatilmaydi.
+- Bitim narxlarini (notarial, auksion, bank garovi) `bitim` deb belgilang — ular taklif narxidan qimmatli.
+- Rasm qo'shing: kartochka va hisobotda analog tanib olinadi. E'lon tez o'chadi, skrinshotni ham rasm sifatida saqlash mumkin.
+- Haftada bir marta katalogdagi *Ma'lumot sifati* filtrini ko'rib chiqing. Eskilarni arxivlang, o'chirmang — trend uchun kerak.
 
 ## Cheklovlar
 
+- Ma'lumot shu brauzerda saqlanadi: yozuvlar `localStorage`'da, rasmlar `IndexedDB`'da. Jamoa bitta bazada ishlashi
+  uchun keyingi qadam — umumiy server bazasi (masalan, Cloudflare D1, fair-valuejs ishlayotgan joyda).
+  Ungacha *Sozlamalar → JSON zaxira* (rasmlar bilan) va *Zaxiradan tiklash → qo'shish* orqali birlashtiring.
+- Mo'ljalni xaritada topish va manzilni nuqtadan yozish OpenStreetMap (Nominatim) orqali ishlaydi — internet kerak.
 - Tuman markazlari koordinatalari (`js/centers.js`) taxminiy.
-- "Namuna ma'lumot" — sinov uchun to'qima raqamlar, haqiqiy bozor narxi emas; *Sozlamalar*dan bir bosishda o'chadi.
 - `.xlsx` to'g'ridan-to'g'ri o'qilmaydi: CSV qilib saqlang yoki jadvalni nusxa olib qo'ying.
 
 ## Tuzilishi
 
 ```
-index.html        — yagona sahifa
-css/app.css       — dizayn (fair-valuejs "Studio" ranglari, tungi rejim)
-js/regions.js     — viloyat va tumanlar (fair-valuejs dan)
-js/centers.js     — tuman/shahar markazlari koordinatalari (taxminiy)
-js/store.js       — ombor (localStorage), ma'lumotnomalar, cbu.uz kursi, CSV import/eksport
-js/calc.js        — statistika, hudud indeksi, bozor indeksi, qiyosiy tanlash va tuzatishlar
-js/charts.js      — SVG grafiklar (tooltip bilan)
-js/app.js         — karkas, Dashboard, Analoglar ro'yxati
-js/pages.js       — Qo'shish, Import, Qiyosiy tahlil, Sozlamalar
-js/demo.js        — namuna (sinov) ma'lumot generatori
-js/vendor/leaflet — xarita kutubxonasi
-data/analog-shablon.csv — import shabloni
+index.html              — kirish sahifasi (xarita, ikki bo'lim), js/portal.js
+mulk/index.html         — Ko'chmas mulk bo'limi
+texnika/index.html      — Mashina va texnika bo'limi
+css/fv-admin.css        — fair-valuejs dizayn tizimi (tugma, maydon, karta, jadval)
+css/site.css            — bo'limlar ko'rinishi: rang tokenlari, yon panel, chizma, kartochkalar, katalog, yozuv sahifasi, forma, marka ro'yxati
+css/portal.css          — kirish sahifasi (qorong'i, bitta ekran)
+css/app.css             — umumiy qo'shimchalar: xarita, forma, import, chop etish
+css/fonts.css           — Manrope shrifti (fonts/, SIL Open Font License)
+js/icons.js             — Lucide ikonkalari (fair-valuejs dan, ISC License)
+js/regions.js           — viloyat va tumanlar (fair-valuejs dan)
+js/centers.js           — tuman/shahar markazlari (taxminiy)
+js/landmarks.js         — tumanlarning mo'ljallari (fair-valuejs dan)
+js/store.js             — umumiy yadro: ombor, maydon turlari, hududlar, cbu.uz kursi, CSV/JSON
+js/calc.js              — statistika, filtr, hudud indeksi, sifat, o'xshash obyektlarni tanlashning umumiy qismi
+js/photos.js            — rasmlar (IndexedDB, brauzerda kichraytiriladi)
+js/location.js          — joylashuv: xarita, mo'ljal ro'yxati, OSM qidiruvi (ko'chmas mulk)
+js/domain-realestate.js — KO'CHMAS MULK: toifalar, maydonlar, o'xshash obyektlar, fair-valuejs eksporti
+js/domain-vehicles.js   — TEXNIKA: toifalar, maydonlar, o'xshash obyektlar, fair-valuejs eksporti
+js/ui.js                — ikonkalar, belgi, son/narx/sana formatlari (umumiy)
+js/art.js               — chizmalar: bino fasadlari, yer rejasi, avtomobil va texnika yon ko'rinishi
+js/portal.js            — kirish sahifasi: O'zbekiston nuqtali xaritasi (canvas) va ikki bo'lim
+js/app.js               — bo'lim karkasi (sarlavha, almashtirgich), katalog, analog sahifasi
+js/pages.js             — qo'shish, import, sozlamalar
+data/*.csv              — import shablonlari
 ```
+
+Yangi toifa yoki maydon qo'shish uchun faqat domen faylini o'zgartirish kifoya: forma, katalog filtri, analog
+sahifasi, CSV import/eksport va fair-valuejs eksporti o'zi moslashadi.
