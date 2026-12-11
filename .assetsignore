@@ -1,0 +1,9 @@
+# Saytga yuklanmaydigan fayllar (repozitoriy ildizi assets papkasi sifatida ishlatiladi)
+.git
+.claude
+.wrangler
+node_modules
+.gitignore
+.assetsignore
+wrangler.jsonc
+README.md

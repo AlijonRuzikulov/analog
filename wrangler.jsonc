@@ -1,0 +1,8 @@
+// Cloudflare Workers: sayt faqat statik fayllardan iborat (server kodi yo'q).
+// "previews" bloki PR sinov nusxalari (npx wrangler preview) uchun kerak.
+{
+  "name": "analog",
+  "compatibility_date": "2026-12-03",
+  "assets": { "directory": "." },
+  "previews": {}
+}
