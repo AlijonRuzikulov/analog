@@ -1,57 +1,26 @@
 /*
- * Analoglar bazasi — karkas, marshrutlash, umumiy yordamchilar,
- * Dashboard va Analoglar ro'yxati sahifalari.
+ * Sayt karkasi: sarlavha va menyu, marshrutlash, umumiy komponentlar,
+ * Bosh sahifa, Katalog (kartochka / jadval / xarita) va analog sahifasi.
+ * Ikkala sayt uchun bir xil; farqlar — AB.D (domen) da.
  */
 (function () {
     'use strict';
-    var AB = window.AB, U = AB.U, Geo = AB.Geo, S = AB.Stats, E = AB.Enum, esc = U.esc;
+    var AB = window.AB, U = AB.U, Geo = AB.Geo, S = AB.Stats, E = AB.Enum, D = AB.D, esc = U.esc;
 
-    /* ------------------------------------------------------------------ */
-    /* Yordamchilar                                                        */
-    /* ------------------------------------------------------------------ */
+    var icon = AB.icon, F = AB.F;
 
-    var ICONS = {
-        dashboard: '<path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/>',
-        list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-        plus: '<path d="M12 5v14M5 12h14"/>',
-        upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
-        download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
-        scale: '<path d="M12 3v18M7 21h10M3 7h18M6 7l-3 8a4 4 0 0 0 6 0zM18 7l-3 8a4 4 0 0 0 6 0z"/>',
-        settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
-        edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-        trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
-        copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-        archive: '<path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/>',
-        refresh: '<path d="M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>',
-        link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'
-    };
-    var icon = AB.icon = function (name, size) {
-        return '<svg viewBox="0 0 24 24" width="' + (size || 16) + '" height="' + (size || 16) + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
-    };
-
-    var F = AB.F = {
-        n: function (v, d) { return v === null || v === undefined || !isFinite(v) ? '—' : Number(v).toLocaleString('ru-RU', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); },
-        usd: function (v) { return v === null || v === undefined ? '—' : '$' + F.n(v); },
-        som: function (v) {
-            if (v === null || v === undefined || !isFinite(v)) return '—';
-            if (Math.abs(v) >= 1e9) return F.n(v / 1e9, 2) + ' mlrd so\'m';
-            if (Math.abs(v) >= 1e6) return F.n(v / 1e6, 1) + ' mln so\'m';
-            return F.n(v) + ' so\'m';
-        },
-        pct: function (v, d) { return v === null || v === undefined || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + F.n(v, d === undefined ? 1 : d) + ' %'; },
-        date: function (d) { if (!d) return '—'; var p = String(d).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : d; },
-        month: function (m) {
-            var names = ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek'];
-            var p = m.split('-'); return names[Number(p[1]) - 1] + ' ' + p[0].slice(2);
-        },
-        place: function (a) { return a.district_id ? Geo.districtName(a.district_id) : Geo.regionName(a.region_id); }
-    };
-
-    AB.toast = function (msg) {
+    AB.toast = function (msg, tone) {
         var t = document.createElement('div');
-        t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+        t.className = 'toast toast-float toast-' + (tone || 'success');
+        t.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+        t.innerHTML = icon(tone === 'error' ? 'triangle-alert' : 'circle-check', 18) + '<span></span>';
+        t.lastChild.textContent = msg;
         document.body.appendChild(t);
-        setTimeout(function () { t.remove(); }, 3200);
+        setTimeout(function () { t.classList.add('is-hidden'); }, 3200);
+        setTimeout(function () { t.remove(); }, 3600);
+    };
+    AB.copy = function (text, ok) {
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { AB.toast(ok || 'Nusxalandi'); }, function () { AB.toast('Nusxalab bo\'lmadi', 'error'); });
     };
 
     AB.options = function (list, value, empty) {
@@ -62,409 +31,550 @@
     };
     AB.regionOptions = function (value, empty) { return AB.options(Geo.regions.map(function (r) { return [r.id, r.name_uz]; }), value, empty); };
     AB.districtOptions = function (rid, value, empty) { return AB.options(rid ? Geo.districtsOf(rid).map(function (d) { return [d.id, d.name_uz]; }) : [], value, empty); };
+    AB.catOptions = function (value, empty) { return AB.options(D.categories.map(function (c) { return [c.id, c.label]; }), value, empty); };
 
-    /** Leaflet xaritalari: sahifa almashganda o'chiriladi. */
     var maps = [];
-    AB.map = function (node, center, zoom) {
+    AB.map = function (node, center, zoom, opts) {
         if (!window.L) { node.innerHTML = '<p class="empty-note">Xarita kutubxonasi yuklanmadi.</p>'; return null; }
-        var m = L.map(node, { scrollWheelZoom: false }).setView(center || [41.3, 66.5], zoom || 6);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+        var m = L.map(node, Object.assign({ scrollWheelZoom: false }, opts || {})).setView(center || [41.3, 64.6], zoom || 6);
+        m.attributionControl.setPrefix('Leaflet');
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', className: 'map-tiles-soft' }).addTo(m);
         maps.push(m);
         return m;
     };
-    AB.cssVar = function (name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); };
+    AB.pin = function () { return L.divIcon({ className: 'map-pin', html: '<span></span>', iconSize: [28, 40], iconAnchor: [14, 40] }); };
+    AB.cssVar = function (name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); };
 
-    /* ------------------------------------------------------------------ */
-    /* Holat va marshrutlash                                               */
-    /* ------------------------------------------------------------------ */
-
-    var state = AB.state = {
-        dash: { type: 'flat', region: '', months: 12, deal: '', cur: 'usd', allDistricts: false },
-        list: { q: '', type: '', region: '', district: '', deal: '', quality: '', archived: false, sort: '-id', page: 1, sel: {} }
+    /** Rasm bo'lmasa — yozuvning o'zidan chizilgan chizma; kichik joyda (mini) — toifa belgisi. */
+    AB.drawing = function (a) { return '<span class="ph-art">' + AB.Art.of(a) + '</span>'; };
+    AB.media = function (a, size) {
+        var ph = (a.photos || [])[0], mini = size === 'mini';
+        return '<span class="ph' + (ph ? ' has-photo' : '') + '">' + (ph ? '<img alt="" data-photo="' + esc(ph) + '" data-size="thumb">' : mini ? '<span class="ph-ico">' + icon(D.category(a.category).icon, 20) + '</span>' : AB.drawing(a)) + '</span>';
     };
-    var pages = AB.pages = {};
-    var NAV = [
-        ['dashboard', 'Dashboard', 'dashboard'], ['analoglar', 'Analoglar', 'list'], ['qoshish', 'Qo\'shish', 'plus'],
-        ['import', 'Import (Excel/CSV)', 'upload'], ['qiyosiy', 'Qiyosiy tahlil', 'scale'], ['sozlamalar', 'Sozlamalar', 'settings']
-    ];
 
-    function shell() {
-        document.getElementById('app').innerHTML =
-            '<div class="shell"><aside class="side">' +
-            '<div class="brand"><span class="brand-mark">' + icon('scale', 18) + '</span><div>Analoglar bazasi<small>qiyosiy yondashuv uchun</small></div></div>' +
-            '<nav class="nav">' + NAV.map(function (n) { return '<a href="#/' + n[0] + '" data-nav="' + n[0] + '">' + icon(n[2], 18) + '<span>' + esc(n[1]) + '</span></a>'; }).join('') + '</nav>' +
-            '<div class="side-foot" id="side-foot"></div></aside><main class="main" id="main"></main></div>';
-    }
-    function foot() {
-        var st = AB.Store.settings(), n = AB.Store.all().length, demo = AB.Store.all().filter(function (a) { return a.demo; }).length;
-        document.getElementById('side-foot').innerHTML = 'Bazada: <strong>' + F.n(n) + '</strong> ta analog' + (demo ? '<br>shundan namuna: ' + F.n(demo) : '') +
-            '<br>USD kursi: <strong>' + (st.usd_rate ? F.n(st.usd_rate, 2) : '—') + '</strong>' + (st.usd_rate_day ? ' (' + F.date(st.usd_rate_day) + ')' : '');
-    }
+    /* ------------------------------------------------------------------ */
+    /* Komponentlar                                                         */
+    /* ------------------------------------------------------------------ */
 
-    function route() {
-        var h = location.hash.replace(/^#\/?/, '') || 'dashboard';
-        var parts = h.split('/');
-        var name = pages[parts[0]] ? parts[0] : 'dashboard';
-        maps.forEach(function (m) { m.remove(); });
-        maps = [];
-        AB.Chart.hide();
-        document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('is-active', a.dataset.nav === name || (name === 'qoshish' && a.dataset.nav === 'qoshish')); });
-        var main = document.getElementById('main');
-        main.innerHTML = '';
-        pages[name](main, parts.slice(1));
-        foot();
-        window.scrollTo(0, 0);
-    }
+    var X = AB.X = {
+        card: function (p, body) {
+            var head = p.title || p.actions ? '<header class="card-head"><div><h2 class="card-title">' + (p.icon ? icon(p.icon) : '') + esc(p.title || '') + '</h2>' +
+                (p.sub ? '<p class="card-sub">' + p.sub + '</p>' : '') + '</div>' + (p.actions ? '<div class="card-actions">' + p.actions + '</div>' : '') + '</header>' : '';
+            return '<section class="card' + (p.cls ? ' ' + p.cls : '') + '"' + (p.attrs || '') + '>' + head + (p.flush ? body || '' : '<div class="card-body">' + (body || '') + '</div>') + '</section>';
+        },
+        field: function (p) {
+            return '<div class="field span-' + (p.span || 3) + (p.cls ? ' ' + p.cls : '') + '"' + (p.attrs || '') + '>' + (p.label !== null ? '<label' + (p.id ? ' for="' + p.id + '"' : '') + '>' + esc(p.label || '') + (p.req ? '<span class="req">*</span>' : '') + '</label>' : '') +
+                p.control + (p.hint ? '<p class="field-hint">' + p.hint + '</p>' : '') + '</div>';
+        },
+        input: function (name, value, attrs) {
+            return '<input class="input" id="f-' + name + '" name="' + name + '" value="' + esc(value === null || value === undefined ? '' : value) + '" ' + (attrs || '') + '>';
+        },
+        select: function (name, options, attrs) { return '<select class="input" id="f-' + name + '" name="' + name + '" ' + (attrs || '') + '>' + options + '</select>'; },
+        checks: function (name, list, checked) {
+            return '<div class="check-grid is-compact">' + list.map(function (c) {
+                var k = Array.isArray(c) ? c[0] : c, l = Array.isArray(c) ? c[1] : c, on = (checked || []).indexOf(k) >= 0;
+                return '<label class="check"><input type="checkbox" name="' + name + '" value="' + esc(k) + '"' + (on ? ' checked' : '') + '><span class="check-box">' + icon('check', 14) + '</span><span>' + esc(l) + '</span></label>';
+            }).join('') + '</div>';
+        },
+        check: function (name, label, on) {
+            return '<label class="check"><input type="checkbox" name="' + name + '" value="1"' + (on ? ' checked' : '') + '><span class="check-box">' + icon('check', 14) + '</span><span>' + esc(label) + '</span></label>';
+        },
+        empty: function (p) {
+            return '<div class="empty"><span class="empty-icon">' + icon(p.icon || 'inbox', 26) + '</span><p class="empty-title">' + esc(p.title || 'Hech narsa topilmadi') + '</p>' +
+                (p.text ? '<p class="empty-text">' + esc(p.text) + '</p>' : '') + (p.slot || '') + '</div>';
+        },
+        detail: function (label, value, wide) {
+            var dd = value === null || value === undefined || value === '' || value === '—' ? '<span class="muted">—</span>' : value;
+            return '<div class="detail' + (wide ? ' detail-wide' : '') + '"><dt>' + esc(label) + '</dt><dd>' + dd + '</dd></div>';
+        },
+        stat: function (p) {
+            return '<div class="card stat"><span class="stat-icon ' + (p.tone || '') + '">' + icon(p.icon, 22) + '</span><div><p class="stat-label">' + esc(p.label) + '</p>' +
+                '<p class="stat-value">' + p.value + '</p><p class="stat-note">' + (p.note || '') + '</p></div></div>';
+        },
+        pagination: function (total, page, per, href) {
+            var last = Math.max(1, Math.ceil(total / per));
+            if (last <= 1) return '';
+            var from = (page - 1) * per + 1, to = Math.min(total, page * per);
+            var nums = [], add = function (n) { if (nums.indexOf(n) < 0) nums.push(n); };
+            add(1); for (var i = Math.max(2, page - 2); i <= Math.min(last - 1, page + 2); i++) add(i); add(last);
+            var html = '<nav class="pagination" aria-label="Sahifalar"><p class="pagination-info">' + F.n(from) + '–' + F.n(to) + ' / ' + F.n(total) + '</p><ul>';
+            html += '<li>' + (page > 1 ? '<a class="page-link" href="' + esc(href(page - 1)) + '" rel="prev" aria-label="Oldingi">' + icon('chevron-left', 16) + '</a>' : '<span class="page-link is-disabled">' + icon('chevron-left', 16) + '</span>') + '</li>';
+            nums.forEach(function (n, k) {
+                if (k && n - nums[k - 1] > 1) html += '<li><span class="page-link is-gap">…</span></li>';
+                html += '<li>' + (n === page ? '<span class="page-link is-active" aria-current="page">' + n + '</span>' : '<a class="page-link" href="' + esc(href(n)) + '">' + n + '</a>') + '</li>';
+            });
+            html += '<li>' + (page < last ? '<a class="page-link" href="' + esc(href(page + 1)) + '" rel="next" aria-label="Keyingi">' + icon('chevron-right', 16) + '</a>' : '<span class="page-link is-disabled">' + icon('chevron-right', 16) + '</span>') + '</li></ul></nav>';
+            return html;
+        },
+        alert: function (tone, html) {
+            var ic = { info: 'info', warning: 'triangle-alert', success: 'circle-check', danger: 'circle-x' }[tone] || 'info';
+            return '<div class="alert alert-' + tone + '" role="' + (tone === 'warning' || tone === 'danger' ? 'alert' : 'status') + '">' + icon(ic, 18) + '<div>' + html + '</div></div>';
+        },
+        /** Sahifa sarlavhasi: yo'l (crumbs), nom, izoh, amallar */
+        head: function (p) {
+            return '<div class="page-top"><div class="wrap">' +
+                '<nav class="crumbs" aria-label="Yo\'l"><a href="' + PORTAL + '">Qiyos</a><span>/</span><a href="#/katalog">' + esc(D.section) + '</a>' + (p.crumbs || []).map(function (c) { return '<span>/</span>' + (c[1] ? '<a href="' + esc(c[1]) + '">' + esc(c[0]) + '</a>' : '<b>' + esc(c[0]) + '</b>'); }).join('') + '</nav>' +
+                '<div class="page-top-row"><div class="page-top-copy"><h1 class="page-h1">' + esc(p.title) + '</h1>' + (p.sub ? '<div class="page-lead">' + p.sub + '</div>' : '') + '</div>' +
+                (p.actions ? '<div class="page-top-actions">' + p.actions + '</div>' : '') + '</div></div></div>';
+        },
+        catChip: function (cat) { var c = D.category(cat); return '<span class="cat-chip" style="--c:' + c.color + '">' + icon(c.icon, 14) + esc(c.short) + '</span>'; },
+        /** Analog kartochkasi (katalog, bosh sahifa, o'xshashlar) */
+        acard: function (r, opts) {
+            opts = opts || {};
+            var href = '#/analog/' + r.id, specs = D.specs(r).slice(0, opts.compact ? 3 : 5), tags = [];
+            if (r.deal === 'sale') tags.push('<span class="tag tag-sale">Bitim</span>');
+            if (r.status === 'archived') tags.push('<span class="tag tag-muted">Arxivda</span>');
+            if (r.$ && r.$.outlierOf) tags.push('<span class="tag tag-warn" title="Guruh medianasi: ' + F.usd(r.$.outlierOf) + '">Chetga chiqqan</span>');
+            var n = (r.photos || []).length;
+            return '<article class="acard' + (opts.picked ? ' is-picked' : '') + '"><div class="acard-media">' + AB.media(r) + '<span class="acard-tags">' + tags.join('') + '</span>' +
+                (n > 1 ? '<span class="acard-count">' + icon('images', 13) + n + '</span>' : '') + '</div>' +
+                (opts.select ? '<label class="acard-pick" title="Tanlash"><input type="checkbox" data-sel="' + r.id + '"' + (opts.picked ? ' checked' : '') + ' aria-label="Tanlash #' + r.id + '"><span>' + icon('check', 15) + '</span></label>' : '') +
+                '<div class="acard-body"><h3 class="acard-title"><a href="' + href + '">' + esc(F.title(r)) + '</a></h3><p class="acard-place">' + esc(F.placeFull(r) || '—') + '</p>' +
+                (specs.length ? '<ul class="acard-specs">' + specs.map(function (s) { return '<li>' + esc(s[1]) + '</li>'; }).join('') + '</ul>' : '') + '</div>' +
+                '<div class="acard-foot"><div class="acard-price"><b>' + (r.$ && r.$.usd !== null ? F.usd(r.$.usd) : F.price(r)) + '</b>' +
+                '<small>' + (D.unit ? F.unit(r) : (r.$ && r.$.uzs ? F.som(r.$.uzs) : '')) + '</small></div>' +
+                '<span class="acard-date">' + (r.listed_at ? F.date(r.listed_at) : 'sanasiz') + '</span></div></article>';
+        }
+    };
+
+    /* ------------------------------------------------------------------ */
+    /* Marshrutlash: #/sahifa/arg?kalit=qiymat                               */
+    /* ------------------------------------------------------------------ */
+
+    AB.parse = function () {
+        var h = location.hash.replace(/^#\/?/, ''), qi = h.indexOf('?');
+        var path = qi >= 0 ? h.slice(0, qi) : h, qs = qi >= 0 ? h.slice(qi + 1) : '', query = {};
+        qs.split('&').forEach(function (p) {
+            if (!p) return;
+            var kv = p.split('=');
+            try { query[decodeURIComponent(kv[0])] = decodeURIComponent((kv[1] || '').replace(/\+/g, ' ')); } catch (e) { /* buzuq havola */ }
+        });
+        return { parts: path.split('/').filter(Boolean), query: query };
+    };
+    AB.href = function (path, query) {
+        var qs = Object.keys(query || {}).filter(function (k) { var v = query[k]; return v !== '' && v !== null && v !== undefined && v !== false; })
+            .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(query[k]); }).join('&');
+        return '#/' + path + (qs ? '?' + qs : '');
+    };
     AB.go = function (hash) { if (location.hash === hash) route(); else location.hash = hash; };
-    AB.rerender = route;
+    AB.rerender = function () { route(); };
+
+    var state = AB.state = { sel: {}, dash: {} };
+    /** Kirish sahifasi (ikki bo'lim tanlanadigan joy) */
+    var PORTAL = AB.PORTAL = D.portal || '../';
+    var pages = AB.pages = {};
 
     /* ------------------------------------------------------------------ */
-    /* Dashboard                                                           */
+    /* Karkas: sarlavha va pastki qism                                       */
     /* ------------------------------------------------------------------ */
 
-    pages.dashboard = function (main) {
-        var f = state.dash, st = AB.Store.settings();
+    var NAV = [['katalog', 'Katalog', 'layout-grid'], ['import', 'Import', 'file-spreadsheet'], ['sozlamalar', 'Sozlamalar', 'settings']];
+
+    function rateHtml() {
+        var st = AB.Store.settings();
+        return '<button class="rate" type="button" data-rate-refresh title="Markaziy bank kursi — yangilash"><span>1 USD · Markaziy bank</span><b>' + (st.usd_rate ? F.n(st.usd_rate, 2) : '—') + '<small> so\'m</small></b>' + icon('refresh-cw', 14) + '</button>';
+    }
+    /** Chap menyu: belgi, ikki bo'lim, sahifalar, kurs */
+    function header() {
+        return '<aside class="side" id="site-nav" aria-label="Menyu"><div class="side-top"><a class="brand" href="' + PORTAL + '" aria-label="Qiyos — bosh sahifa">' + AB.wordmark(30) + '</a>' +
+            '<button class="icon-btn side-close" type="button" data-nav-toggle aria-label="Menyuni yopish">' + icon('x', 20) + '</button></div>' +
+            secSwitch() +
+            '<a class="side-add" href="#/qoshish">' + icon('plus', 17) + '<span>Yangi yozuv</span><kbd>N</kbd></a>' +
+            '<p class="side-label">' + esc(D.section) + '</p>' +
+            '<nav class="side-nav">' + NAV.map(function (n) { return '<a href="#/' + n[0] + '" data-nav="' + n[0] + '">' + icon(n[2], 18) + '<span>' + n[1] + '</span></a>'; }).join('') + '</nav>' +
+            '<div class="side-foot"><div id="rate-slot">' + rateHtml() + '</div>' +
+            '<div class="side-tools"><button type="button" data-csv-all>' + icon('file-spreadsheet', 15) + ' Excel</button><button type="button" data-backup>' + icon('download', 15) + ' Zaxira</button></div></div></aside>' +
+            '<div class="side-scrim" data-nav-toggle aria-hidden="true"></div>';
+    }
+    /** Ikki bo'lim: Ko'chmas mulk | Mashina va texnika */
+    function secSwitch() {
+        var list = [{ id: D.id, label: D.section, icon: D.siteIcon, href: '#/katalog', on: true, order: D.order }, { id: D.id === 'vehicles' ? 'realestate' : 'vehicles', label: D.other.label, icon: D.other.icon, href: D.other.href + '#/katalog', on: false, order: D.other.order }]
+            .sort(function (a, b) { return a.order - b.order; });
+        return '<nav class="side-sec" aria-label="Bo\'limlar">' + list.map(function (x) {
+            return '<a class="ss-' + x.id + (x.on ? ' is-active' : '') + '" href="' + esc(x.href) + '"' + (x.on ? ' aria-current="true"' : '') + '><i>' + icon(x.icon, 17) + '</i><span>' + esc(x.label) + '</span></a>';
+        }).join('') + '</nav>';
+    }
+    /** Yuqori qator: qidiruv va tez amallar */
+    function topbar() {
+        return '<header class="topbar" id="site-header"><button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-label="Menyu" aria-expanded="false">' + icon('menu', 22) + '</button>' +
+            '<a class="brand brand-sm" href="' + PORTAL + '" aria-label="Qiyos — bosh sahifa">' + AB.wordmark(26) + '</a>' +
+            '<form class="top-search" role="search" data-search>' + icon('search', 17) + '<input type="search" name="q" autocomplete="off" placeholder="' + (D.id === 'vehicles' ? 'Marka, model yoki hudud' : 'Mo\'ljal, manzil yoki #raqam') + ' bo\'yicha qidirish" aria-label="Qidirish"><kbd>/</kbd></form>' +
+            '<div class="top-tools"><a class="top-sec ts-' + D.id + '" href="#/katalog">' + icon(D.siteIcon, 15) + '<span>' + esc(D.section) + '</span></a>' +
+            '<a class="btn btn-primary top-add" href="#/qoshish">' + icon('plus', 16) + '<span>Yangi yozuv</span></a></div></header>';
+    }
+    function footer() {
+        return '<footer class="site-footer"><div class="wrap footer-row"><span class="brand">' + AB.wordmark(22) + '</span><span>© ' + new Date().getFullYear() + ' Qiyos · ' + esc(D.tagline) + '</span>' +
+            '<span class="grow"></span><a href="' + esc(D.other.href) + '#/katalog">' + esc(D.other.label) + ' ' + icon('arrow-right', 14) + '</a>' +
+            '<a href="https://fair-valuejs.greenleaftr.workers.dev/" target="_blank" rel="noopener">Fair Value ' + icon('arrow-up-right', 14) + '</a>' +
+            '<span class="muted-light">Kurs: cbu.uz · Xarita: © OpenStreetMap · Ma\'lumot shu brauzerda saqlanadi</span></div></footer>';
+    }
+    function markNav(key) {
+        document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('is-active', a.dataset.nav === key); });
+    }
+    AB.view = function (p) {
+        document.title = (p.title ? p.title + ' — ' : '') + D.name;
+        markNav(p.nav || '');
+    };
+    AB.refreshChrome = function () { var s = document.getElementById('rate-slot'); if (s) s.innerHTML = rateHtml(); };
+
+    var lastPath = null;
+    function route() {
+        var r = AB.parse(), name = r.parts[0] || '', args = r.parts.slice(1);
+        var alias = { '': 'katalog', dashboard: 'katalog', tahlil: 'katalog', qiyosiy: 'katalog', analoglar: 'katalog', bosh: 'katalog' }; // olib tashlangan sahifalar → katalog
+        if (name in alias) name = alias[name];
+        var main = document.getElementById('main');
+        maps.forEach(function (m) { try { m.remove(); } catch (e) { /* */ } });
+        maps = [];
+        document.body.classList.remove('nav-open');
+        var key = name;
+        var fn = pages[key] || pages.notfound;
+        main.innerHTML = '';
+        main.className = 'site-main page-' + key;
+        try { fn(main, args, r.query); } catch (err) {
+            console.error(err);
+            main.innerHTML = '<div class="wrap section">' + X.alert('danger', 'Sahifani ko\'rsatishda xato: ' + esc(err.message)) + '</div>';
+        }
+        if (AB.Photos) AB.Photos.hydrate(main);
+        var path = r.parts.join('/');
+        if (path !== lastPath) window.scrollTo(0, 0);
+        lastPath = path;
+    }
+
+    pages.notfound = function (main) {
+        AB.view({ title: 'Topilmadi' });
+        main.innerHTML = '<div class="wrap section">' + X.empty({ icon: 'circle-help', title: 'Sahifa topilmadi', slot: '<a class="btn btn-primary" href="#/katalog">Katalog</a> <a class="btn" href="' + PORTAL + '">Bosh sahifa</a>' }) + '</div>';
+    };
+
+
+    /* ------------------------------------------------------------------ */
+    /* Katalog                                                               */
+    /* ------------------------------------------------------------------ */
+
+    var QUALITY = AB.QUALITY = [
+        ['unusable', 'circle-x', 'q-bad', 'To\'liq emas', 'Narx yoki o\'lchovi yo\'q / kurs yo\'q'],
+        ['outliers', 'triangle-alert', 'q-warn', 'Chetga chiqqan narx', 'Guruh medianasidan ±' + '%'],
+        ['duplicates', 'copy', 'q-warn', 'Takroriy', 'Bir xil toifa, hudud, narx va o\'lchov'],
+        ['noDate', 'calendar', 'q-warn', 'Sanasiz', 'Bozor sharoiti tuzatilmaydi'],
+        ['stale', 'clock', 'q-warn', 'Eskirgan', 'Arxivlash tavsiya etiladi'],
+        ['noDistrict', 'map-pin', 'q-warn', 'Tumani yo\'q', 'O\'xshash obyektlarga kirmaydi'],
+        ['noRate', 'banknote', 'q-ok', 'Kursi joriy', 'Sana bo\'yicha kurs yozilmagan'],
+        ['noPhoto', 'image', 'q-ok', 'Rasmsiz', 'Kartochkada toifa rasmi ko\'rinadi']
+    ].concat(D.map ? [['noCoords', 'locate-fixed', 'q-ok', 'Koordinatasiz', 'Tuman markazi olinadi']] : []);
+
+    var PER = { grid: 24, table: 40 };
+
+    function catalogFilter(q) {
+        var f = { category: q.cat, q: q.q, region_id: q.region, district_id: q.district, deal: q.deal, status: q.status || '', from: q.from, to: q.to, priceMin: q.pmin, priceMax: q.pmax, eq: {}, range: {} };
+        D.filters.forEach(function (k) { if (q['f_' + k]) f.eq[k] = q['f_' + k]; });
+        D.ranges.forEach(function (r) { if (q[r.key + '_min'] || q[r.key + '_max']) f.range[r.key] = [q[r.key + '_min'], q[r.key + '_max']]; });
+        return f;
+    }
+    function sortRows(rows, sort) {
+        var by = {
+            date: function (a, b) { return (b.listed_at || '').localeCompare(a.listed_at || '') || b.id - a.id; },
+            'new': function (a, b) { return (b.created_at || '').localeCompare(a.created_at || '') || b.id - a.id; },
+            price: function (a, b) { return (a.$.usd || 9e15) - (b.$.usd || 9e15); },
+            '-price': function (a, b) { return (b.$.usd || 0) - (a.$.usd || 0); },
+            unit: function (a, b) { return (a.$.unit || 9e15) - (b.$.unit || 9e15); },
+            '-unit': function (a, b) { return (b.$.unit || 0) - (a.$.unit || 0); },
+            '-measure': function (a, b) { return (b.$.measure || 0) - (a.$.measure || 0); },
+            year: function (a, b) { return (a.year_made || 9999) - (b.year_made || 9999); },
+            '-year': function (a, b) { return (b.year_made || 0) - (a.year_made || 0); },
+            mileage: function (a, b) { return (U.has(a.mileage) ? a.mileage : 9e15) - (U.has(b.mileage) ? b.mileage : 9e15); }
+        };
+        return rows.sort(by[sort] || by.date);
+    }
+
+    pages.katalog = function (main, args, q) {
+        var cat = q.cat && D.categories.some(function (c) { return c.id === q.cat; }) ? D.category(q.cat) : null;
+        AB.view({ title: cat ? cat.label : 'Katalog', nav: 'katalog' });
+        var view = q.view === 'table' || (q.view === 'map' && D.map) ? q.view : 'grid';
         var all = AB.prepared();
-        if (!all.length) { main.innerHTML = emptyState(); return; }
-        var val = function (r) { return f.cur === 'usd' ? r.$.usd_m2 : r.$.uzs_m2; };
-        var fmtM2 = function (v) { return f.cur === 'usd' ? F.usd(v) : F.som(v); };
-        var compactM2 = function (v) { return f.cur === 'usd' ? '$' + AB.Chart.compact(v) : AB.Chart.compact(v); };
-        var base = AB.filter(all, { type: f.type, region_id: f.region, deal: f.deal });
-        var rows = AB.filter(base, { months: f.months });
-        var usable = rows.filter(function (r) { return val(r) !== null; });
-        var vals = usable.map(val);
-        var med = S.median(vals);
+        var qual = AB.Quality.run(AB.filter(all, { status: 'all' }));
+        var outlierOf = {};
+        qual.outliers.forEach(function (r) { outlierOf[r.id] = r.$.outlierOf; });
+        all.forEach(function (r) { if (outlierOf[r.id]) r.$.outlierOf = outlierOf[r.id]; });
+        var rows = AB.filter(all, catalogFilter(q));
+        if (q.quality && qual[q.quality]) { var ids = {}; qual[q.quality].forEach(function (r) { ids[r.id] = true; }); rows = rows.filter(function (r) { return ids[r.id]; }); }
+        sortRows(rows, q.sort || 'date');
+        var per = PER[view] || 24, page = Math.max(1, Math.min(Number(q.page) || 1, Math.ceil(rows.length / per) || 1));
+        var shown = view === 'map' ? rows : rows.slice((page - 1) * per, page * per);
+        var link = function (extra) { return AB.href('katalog', Object.assign({}, q, { page: '' }, extra)); };
+        var catCount = {}; AB.filter(all, Object.assign(catalogFilter(q), { category: '' })).forEach(function (r) { catCount[r.category] = (catCount[r.category] || 0) + 1; });
+        var active = Object.keys(q).filter(function (k) { return ['view', 'sort', 'page', 'cat'].indexOf(k) < 0 && q[k]; }).length;
 
-        // Oxirgi 3 oy va undan oldingi 3 oy medianasi
-        var d3 = U.day(new Date(Date.now() - 3 * 30.4375 * 86400000)), d6 = U.day(new Date(Date.now() - 6 * 30.4375 * 86400000));
-        var recent = S.median(base.filter(function (r) { return r.listed_at && r.listed_at >= d3 && val(r) !== null; }).map(val));
-        var prior = S.median(base.filter(function (r) { return r.listed_at && r.listed_at >= d6 && r.listed_at < d3 && val(r) !== null; }).map(val));
-        var delta = recent && prior ? (recent / prior - 1) * 100 : null;
-        var added30 = rows.filter(function (r) { return r.created_at && r.created_at.slice(0, 10) >= U.day(new Date(Date.now() - 30 * 86400000)); }).length;
-        var idx = AB.LocIndex.build(usable, st.min_n);
-        var scope = f.region ? Geo.districtsOf(f.region) : Geo.regions.reduce(function (acc, r) { return acc.concat(Geo.districtsOf(r.id)); }, []);
-        var covered = scope.filter(function (d) { return idx.district[d.id] && idx.district[d.id].n >= st.min_n; }).length;
-        var mi = S.marketIndex(usable);
-        // Sifat davrsiz tekshiriladi: sanasi yo'q yozuvlar davr filtriga tushmaydi, lekin ular ham kamchilik.
-        var q = AB.Quality.run(base);
-        var problems = q.unusable.length + q.noDate.length + q.noDistrict.length;
-        var completeness = base.length ? (1 - problems / (base.length * 3)) * 100 : 0;
+        var med = S.median(rows.map(function (r) { return r.$.unit; })), fresh = rows.filter(function (r) { return r.listed_at && r.listed_at >= U.ago(1); }).length;
+        var h = X.head({ crumbs: [[cat ? cat.label : 'Katalog']], title: cat ? cat.label : 'Katalog', art: cat ? AB.Art.of(rows.filter(function (r) { return r.floors_total > 2 || D.id === 'vehicles'; })[0] || rows[0] || { category: cat.id }) : AB.Art.hero(D.id),
+            sub: '<span class="head-facts"><span><b>' + F.n(rows.length) + '</b> ta yozuv</span>' + (med !== null ? '<span>median ' + (D.unit ? '1 m² <b>' + F.usd(med) : 'narx <b>' + F.short(med)) + '</b></span>' : '') + (fresh ? '<span>oxirgi oyda <b>' + F.n(fresh) + '</b></span>' : '') + (active ? '<span><b>' + active + '</b> ta filtr qo\'yilgan</span>' : '') + '</span>' });
+        h += '<div class="wrap section-tight"><div class="cat-tabs" role="tablist">' +
+            '<a class="cat-tab' + (cat ? '' : ' is-active') + '" href="' + link({ cat: '' }) + '">' + icon('layout-grid', 15) + 'Hammasi <em>' + F.n(Object.keys(catCount).reduce(function (s, k) { return s + catCount[k]; }, 0)) + '</em></a>' +
+            D.categories.map(function (c) { return '<a class="cat-tab' + (cat && cat.id === c.id ? ' is-active' : '') + '" style="--c:' + c.color + '" href="' + link({ cat: c.id }) + '">' + icon(c.icon, 15) + esc(c.short) + ' <em>' + F.n(catCount[c.id] || 0) + '</em></a>'; }).join('') + '</div>';
 
-        var typeLabel = E.label(E.TYPES, f.type);
-        var h = '<div class="page-head"><div><h1>Dashboard</h1><p>Bazadagi analoglar: narxlar, hududlar va ma\'lumot sifati' + (AB.Store.all().some(function (a) { return a.demo; }) ? ' · <span class="badge badge-warning">namuna ma\'lumotlar bor</span>' : '') + '</p></div>' +
-            '<div class="actions"><a class="btn" href="#/qoshish">' + icon('plus') + ' Analog qo\'shish</a><a class="btn btn-primary" href="#/qiyosiy">' + icon('scale') + ' Qiyosiy tahlil</a></div></div>';
+        h += '<div class="cat-layout"><aside class="filters-panel" id="filters-panel"><form id="cat-filter" class="fp-form"><div class="fp-head"><b>' + icon('sliders-horizontal', 16) + ' Filtrlar</b>' + (active ? '<a href="' + AB.href('katalog', { cat: q.cat, view: q.view }) + '">Tozalash</a>' : '') +
+            '<button class="icon-btn fp-close" type="button" data-filters-close aria-label="Yopish">' + icon('x', 18) + '</button></div>' +
+            fp('Qidirish', '<div class="search-box">' + icon('search', 16) + '<input class="input" type="search" name="q" value="' + esc(q.q || '') + '" placeholder="' + (D.id === 'vehicles' ? 'Marka, model…' : 'Mo\'ljal, manzil, #id…') + '"></div>') +
+            fp('Viloyat', '<select class="input" name="region" data-region>' + AB.regionOptions(q.region, 'Hammasi') + '</select>') +
+            fp('Tuman / shahar', '<select class="input" name="district">' + AB.districtOptions(q.region, q.district, q.region ? 'Hammasi' : 'Avval viloyat') + '</select>') +
+            fp('Narx, USD', '<div class="inline-pair"><input class="input" name="pmin" inputmode="numeric" placeholder="dan" value="' + esc(q.pmin || '') + '"><input class="input" name="pmax" inputmode="numeric" placeholder="gacha" value="' + esc(q.pmax || '') + '"></div>') +
+            D.ranges.map(function (rg) { return fp(rg.label, '<div class="inline-pair"><input class="input" name="' + rg.key + '_min" inputmode="numeric" placeholder="dan" value="' + esc(q[rg.key + '_min'] || '') + '"><input class="input" name="' + rg.key + '_max" inputmode="numeric" placeholder="gacha" value="' + esc(q[rg.key + '_max'] || '') + '"></div>'); }).join('') +
+            D.filters.map(function (k) {
+                var f = AB.Fields.get(k), opts = f.type === 'combo' ? distinct(all, k) : AB.Fields.options(f);
+                return fp(f.label, '<select class="input" name="f_' + k + '">' + AB.options(opts, q['f_' + k], 'Hammasi') + '</select>');
+            }).join('') +
+            fp('Narx turi', '<div class="seg">' + [['', 'Hammasi'], ['offer', 'Taklif'], ['sale', 'Bitim']].map(function (o) { return '<label><input type="radio" name="deal" value="' + o[0] + '"' + ((q.deal || '') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
+            fp('Sana oralig\'i', '<div class="inline-pair"><input class="input" type="date" name="from" value="' + esc(q.from || '') + '" aria-label="Sanadan"><input class="input" type="date" name="to" value="' + esc(q.to || '') + '" aria-label="Sanagacha"></div>') +
+            fp('Holati', '<select class="input" name="status">' + AB.options([['', 'Faol'], ['archived', 'Arxivdagi'], ['all', 'Hammasi']], q.status || '') + '</select>') +
+            fp('Ma\'lumot sifati', '<select class="input" name="quality">' + AB.options(QUALITY.map(function (x) { return [x[0], x[3] + ' (' + (qual[x[0]] || []).length + ')']; }), q.quality, 'Hammasi') + '</select>') +
+            '<input type="hidden" name="cat" value="' + esc(q.cat || '') + '"><input type="hidden" name="sort" value="' + esc(q.sort || '') + '"><input type="hidden" name="view" value="' + esc(q.view || '') + '">' +
+            '<button class="btn btn-primary fp-apply" type="submit">' + icon('check', 16) + ' Ko\'rsatish</button></form></aside>';
 
-        h += '<div class="filters">' +
-            '<label>Davr<select class="input" data-f="months">' + AB.options([[3, 'Oxirgi 3 oy'], [6, 'Oxirgi 6 oy'], [12, 'Oxirgi 12 oy'], [24, 'Oxirgi 24 oy'], [0, 'Hammasi']], f.months) + '</select></label>' +
-            '<label>Obyekt turi<select class="input" data-f="type">' + AB.options(E.TYPES, f.type) + '</select></label>' +
-            '<label>Viloyat<select class="input" data-f="region">' + AB.regionOptions(f.region, 'Butun respublika') + '</select></label>' +
-            '<label>Narx turi<select class="input" data-f="deal">' + AB.options(E.DEALS, f.deal, 'Hammasi') + '</select></label>' +
-            '<label>Valyuta<span class="seg"><button type="button" data-cur="usd" class="' + (f.cur === 'usd' ? 'is-on' : '') + '">USD</button><button type="button" data-cur="uzs" class="' + (f.cur === 'uzs' ? 'is-on' : '') + '">So\'m</button></span></label>' +
-            '</div>';
+        h += '<section class="results"><div class="results-bar"><button class="btn filter-open" type="button" data-filters-open>' + icon('sliders-horizontal', 16) + ' Filtrlar' + (active ? ' <span class="badge badge-brand">' + active + '</span>' : '') + '</button>' +
+            '<p class="results-count"><b>' + F.n(rows.length) + '</b> ta topildi</p>' +
+            '<div class="results-tools"><label class="sort-box">' + icon('arrow-up-down', 15) + '<select data-sort aria-label="Saralash">' + AB.options(D.sorts.concat([['new', 'Qo\'shilgan vaqti']]), q.sort || 'date') + '</select></label>' +
+            '<div class="view-switch" role="group" aria-label="Ko\'rinish">' + [['grid', 'layout-grid', 'Kartochkalar'], ['table', 'list', 'Jadval']].concat(D.map ? [['map', 'map', 'Xarita']] : []).map(function (v) {
+                return '<a href="' + link({ view: v[0] === 'grid' ? '' : v[0] }) + '" class="' + (view === v[0] ? 'is-active' : '') + '" title="' + v[2] + '" aria-label="' + v[2] + '">' + icon(v[1], 17) + '</a>';
+            }).join('') + '</div>' +
+            '<button class="btn" type="button" data-export' + (rows.length ? '' : ' disabled') + '>' + icon('file-spreadsheet', 16) + '<span class="hide-sm"> Excel</span></button></div></div>' +
+            '<div id="bulk"></div>';
 
-        h += '<div class="kpis">' +
-            '<div class="kpi kpi-hero"><div class="kpi-label">Median narx, 1 m² · ' + esc(typeLabel.toLowerCase()) + (f.region ? ' · ' + esc(Geo.regionName(f.region)) : '') + '</div>' +
-            '<div class="kpi-value">' + fmtM2(med) + '</div>' +
-            '<div class="kpi-sub">Q1–Q3: ' + fmtM2(S.quantile(vals, 0.25)) + ' – ' + fmtM2(S.quantile(vals, 0.75)) +
-            (delta !== null ? ' · <span class="' + (delta >= 0 ? 'delta-up' : 'delta-down') + '">' + (delta >= 0 ? '▲ ' : '▼ ') + F.pct(delta) + '</span> oxirgi 3 oy, oldingi 3 oyga nisbatan' : '') + '</div></div>' +
-            kpi('Analoglar', F.n(rows.length), '<b>+' + F.n(added30) + '</b> oxirgi 30 kunda kiritilgan') +
-            kpi('Hududlar qamrovi', F.n(covered) + ' / ' + F.n(scope.length), 'tuman va shaharda ≥ ' + st.min_n + ' ta analog') +
-            kpi('Bozor indeksi', mi ? F.pct(mi.percent, 2) + ' <span class="muted" style="font-size:14px">/ oy</span>' : '—', mi ? F.n(mi.n) + ' ta analog, ' + F.n(mi.months, 0) + ' oy bo\'yicha' : 'kamida 12 ta sanali analog va 3 oy kerak') +
-            kpi('Ma\'lumot to\'liqligi', F.n(completeness, 0) + ' %', '<b>' + F.n(problems) + '</b> ta kamchilik — pastda') +
-            '</div>';
-
-        h += '<div class="grid g-2" style="margin-top:14px">' +
-            '<section class="card"><div class="card-head"><div><h2>' + (f.region ? 'Tuman va shaharlar' : 'Viloyatlar') + ' bo\'yicha median 1 m²</h2><p>' +
-            (f.region ? '' : 'Ustunni bosing — viloyat ichiga kiradi. ') + 'Och rang — ' + st.min_n + ' tadan kam analog (ishonchsiz).</p></div>' +
-            (f.region ? '<button class="btn btn-sm" data-up>← Butun respublika</button>' : '') + '</div><div class="chart" id="ch-regions"></div></section>' +
-            '<section class="card"><div class="card-head"><div><h2>Oylik median 1 m² narxi</h2><p>E\'lon yoki bitim sanasi bo\'yicha; ko\'rsatkichni oylar bo\'ylab yuriting.</p></div></div><div class="chart" id="ch-trend"></div></section>' +
-            '</div>';
-
-        h += '<div class="grid g-3-2" style="margin-top:14px">' +
-            '<section class="card"><div class="card-head"><div><h2>Analoglar xaritada</h2><p>Koordinatasi yo\'qlari tuman markazida ko\'rsatiladi.</p></div></div><div class="map" id="dash-map"></div>' +
-            '<div class="legend"><span><i style="background:var(--series-1)"></i>aniq koordinata</span><span><i style="background:var(--series-muted)"></i>tuman markazi (taxminiy)</span></div></section>' +
-            '<section class="card"><div class="card-head"><div><h2>Ma\'lumot sifati</h2><p>Tanlangan tur va viloyatdagi barcha yozuvlar (davrdan qat\'i nazar). Bosing — ro\'yxatda ochiladi.</p></div></div>' + qualityList(q) + '</section>' +
-            '</div>';
-
-        h += '<section class="card" style="margin-top:14px"><div class="card-head"><div><h2>Hududlar narx indeksi — ' + esc(typeLabel.toLowerCase()) + '</h2>' +
-            '<p>Yaqin shahardan analog olinganda joylashuv koeffitsienti shu medianalar nisbatidan hisoblanadi: k = obyekt hududi / analog hududi.</p></div>' +
-            '<button class="btn btn-sm" data-all-districts>' + (f.allDistricts ? 'Qisqartirish' : 'Hammasini ko\'rsatish') + '</button></div>' +
-            indexTable(usable, idx, val, fmtM2, f) + '</section>';
-
-        h += '<div class="grid g-2" style="margin-top:14px">' +
-            '<section class="card"><div class="card-head"><div><h2>Turlar bo\'yicha analoglar soni</h2><p>Davr va viloyat filtri bo\'yicha, barcha turlar.</p></div></div><div class="chart" id="ch-types"></div></section>' +
-            '<section class="card"><div class="card-head"><div><h2>Oxirgi kiritilganlar</h2></div><a class="btn btn-sm" href="#/analoglar">Hammasi →</a></div>' + recentTable(all) + '</section>' +
-            '</div>';
-
+        if (!rows.length) {
+            var none = !AB.Store.all().length;
+            h += '<div class="card">' + X.empty({ icon: D.siteIcon, title: none ? 'Hali yozuvlar yo\'q' : 'Hech narsa topilmadi', text: none ? 'Birinchi yozuvni qo\'shing yoki Excel faylidan yuklang.' : 'Filtrlarni o\'zgartiring yoki yangi yozuv qo\'shing.',
+                slot: '<div class="row-flex" style="justify-content:center"><a class="btn btn-primary" href="#/qoshish">' + icon('plus', 16) + ' Qo\'shish</a>' + (none ? '<a class="btn" href="#/import">' + icon('upload', 16) + ' Excel dan yuklash</a>' : '') + '</div>' }) + '</div>';
+        } else if (view === 'grid') {
+            h += '<div class="card-grid is-3">' + shown.map(function (r) { return X.acard(r, { select: true, picked: state.sel[r.id] }); }).join('') + '</div>' + X.pagination(rows.length, page, per, function (p) { return link({ page: p }); });
+        } else if (view === 'table') {
+            h += '<div class="card"><div class="table-wrap"><table class="table cat-table"><thead><tr><th class="t-check"><input type="checkbox" data-all aria-label="Sahifadagilarni tanlash"></th><th>Obyekt</th><th>Hudud</th><th>Ko\'rsatkichlar</th><th class="t-right">Narx</th>' +
+                (D.unit ? '<th class="t-right">' + D.unit.per + '</th>' : '') + '<th class="t-right">Sana</th></tr></thead><tbody>' +
+                shown.map(function (r) {
+                    return '<tr class="' + (state.sel[r.id] ? 'is-picked' : '') + '"><td class="t-check"><input type="checkbox" data-sel="' + r.id + '"' + (state.sel[r.id] ? ' checked' : '') + ' aria-label="Tanlash #' + r.id + '"></td>' +
+                        '<td><div class="t-obj"><a class="t-thumb" href="#/analog/' + r.id + '" tabindex="-1">' + AB.media(r, 'mini') + '</a><div><a class="cell-title" href="#/analog/' + r.id + '">' + esc(F.title(r)) + '</a><span class="cell-sub">#' + r.id + ', ' + esc(D.category(r.category).short) + (r.deal === 'sale' ? ', bitim' : '') + '</span></div></div></td>' +
+                        '<td>' + esc(F.placeFull(r)) + (r.landmark ? '<span class="cell-sub">' + esc(r.landmark) + '</span>' : '') + '</td>' +
+                        '<td><span class="cell-sub">' + esc(D.specs(r).slice(0, 4).map(function (s) { return s[1]; }).join(', ')) + '</span></td>' +
+                        '<td class="t-num"><b>' + F.usd(r.$.usd) + '</b>' + (r.currency === 'UZS' ? '<span class="cell-sub">' + F.som(r.price) + '</span>' : '') + '</td>' +
+                        (D.unit ? '<td class="t-num">' + F.usd(r.$.unit) + (r.$.outlierOf ? '<span class="cell-sub"><span class="badge badge-danger">chetga chiqqan</span></span>' : '') + '</td>' : '') +
+                        '<td class="t-num">' + F.date(r.listed_at) + '</td></tr>';
+                }).join('') + '</tbody></table></div></div>' + X.pagination(rows.length, page, per, function (p) { return link({ page: p }); });
+        } else {
+            h += '<div class="card map-card"><div class="map-canvas is-xl" id="cat-map"></div><div class="legend">' + (D.legend || []).map(function (c) { return '<span><i style="background:' + c[1] + '"></i>' + esc(c[0]) + '</span>'; }).join('') + '</div></div>';
+        }
+        h += '</section></div></div>';
         main.innerHTML = h;
 
-        // Filtrlar
-        main.querySelectorAll('[data-f]').forEach(function (s) {
-            s.addEventListener('change', function () { var k = s.dataset.f; f[k] = k === 'months' ? Number(s.value) : s.value; route(); });
-        });
-        main.querySelectorAll('[data-cur]').forEach(function (b) { b.addEventListener('click', function () { f.cur = b.dataset.cur; route(); }); });
-        var up = main.querySelector('[data-up]'); if (up) up.addEventListener('click', function () { f.region = ''; route(); });
-        main.querySelector('[data-all-districts]').addEventListener('click', function () { f.allDistricts = !f.allDistricts; route(); });
-        main.querySelectorAll('[data-quality]').forEach(function (a) {
-            a.addEventListener('click', function () {
-                Object.assign(state.list, { quality: a.dataset.quality, type: f.type, region: f.region, district: '', deal: f.deal, q: '', page: 1 });
-                AB.go('#/analoglar');
-            });
-        });
-        main.querySelectorAll('[data-district-row]').forEach(function (tr) {
-            tr.addEventListener('click', function () {
-                Object.assign(state.list, { quality: '', type: f.type, region: '', district: tr.dataset.districtRow, deal: f.deal, q: '', page: 1 });
-                state.list.region = String(Geo.district(Number(tr.dataset.districtRow)).region_id);
-                AB.go('#/analoglar');
-            });
-        });
-
-        // Hududlar grafigi
-        var groups = {};
-        usable.forEach(function (r) {
-            var k = f.region ? r.district_id : r.region_id;
-            if (!k) return;
-            (groups[k] = groups[k] || []).push(val(r));
-        });
-        var items = Object.keys(groups).map(function (k) {
-            var list = groups[k], m = S.median(list);
-            var label = f.region ? Geo.districtName(Number(k)).replace(/ (tumani|shahri)$/, function (s) { return s === ' shahri' ? ' sh.' : ' t.'; })
-                : (Number(k) === 2 ? 'Toshkent vil.' : Geo.regionName(Number(k)).replace(' viloyati', '').replace(' Respublikasi', ''));
-            return {
-                label: label, value: m, muted: list.length < st.min_n,
-                tip: [[fmtM2(m), 'median 1 m²'], [F.n(list.length), 'ta analog'], [fmtM2(S.quantile(list, 0.25)) + ' – ' + fmtM2(S.quantile(list, 0.75)), 'Q1–Q3']],
-                onClick: f.region ? null : function () { f.region = k; route(); }
-            };
-        }).sort(function (a, b) { return b.value - a.value; });
-        if (f.region && items.length > 16) items = items.slice(0, 16);
-        AB.Chart.hbar(document.getElementById('ch-regions'), items, { format: compactM2, label: 'Median 1 m² narxi' });
-
-        // Trend
-        var monthly = S.monthly(usable.map(function (r) { return f.cur === 'usd' ? r : Object.assign({}, r, { $: Object.assign({}, r.$, { usd_m2: r.$.uzs_m2 }) }); }));
-        AB.Chart.line(document.getElementById('ch-trend'), monthly.map(function (m) {
-            return { x: m.month, short: F.month(m.month), label: F.month(m.month), y: m.median, tip: [[fmtM2(m.median), 'median 1 m²'], [F.n(m.n), 'ta analog']] };
-        }), { format: compactM2, label: 'Oylik median narx' });
-
-        // Turlar
-        var tRows = AB.filter(all, { region_id: f.region, months: f.months, deal: f.deal });
-        AB.Chart.hbar(document.getElementById('ch-types'), E.TYPES.map(function (t) {
-            var n = tRows.filter(function (r) { return r.type === t[0]; }).length;
-            return { label: t[1], value: n, tip: [[F.n(n), 'ta analog']], onClick: function () { f.type = t[0]; route(); } };
-        }), { format: function (v) { return F.n(v); }, label: 'Turlar bo\'yicha soni' });
-
-        // Xarita
-        var node = document.getElementById('dash-map');
-        var region = f.region ? Geo.districtsOf(f.region).map(function (d) { return Geo.center(d.id); }).filter(Boolean) : null;
-        var m = AB.map(node);
-        if (m) {
-            var c1 = AB.cssVar('--series-1'), c2 = AB.cssVar('--series-muted'), ring = AB.cssVar('--card');
-            var bounds = [];
-            usable.slice(0, 2500).forEach(function (r) {
-                var p = r.$.point;
-                if (!p) return;
-                var mk = L.circleMarker([p.lat, p.lng], { radius: 5, weight: 1.5, color: ring, fillColor: p.exact ? c1 : c2, fillOpacity: .9 }).addTo(m);
-                mk.bindTooltip(esc(r.title || E.label(E.TYPES, r.type)) + '<br>' + esc(F.place(r)) + '<br><b>' + fmtM2(val(r)) + '</b> / m² · ' + F.n(r.area, 1) + ' m²');
-                mk.on('click', function () { AB.go('#/qoshish/' + r.id); });
-                bounds.push([p.lat, p.lng]);
-            });
-            if (region && region.length) m.fitBounds(region.map(function (p) { return [p.lat, p.lng]; }), { padding: [20, 20] });
-            else if (bounds.length > 1) m.fitBounds(bounds, { padding: [20, 20], maxZoom: 11 });
-        }
-    };
-
-    function kpi(label, value, sub) {
-        return '<div class="kpi"><div class="kpi-label">' + esc(label) + '</div><div class="kpi-value">' + value + '</div><div class="kpi-sub">' + sub + '</div></div>';
-    }
-
-    function emptyState() {
-        return '<div class="card empty"><h2>Baza hozircha bo\'sh</h2><p>Analoglarni qo\'lda kiriting yoki Excel/CSV fayldan yuklang. Sinab ko\'rish uchun namuna ma\'lumot ham yuklash mumkin.</p>' +
-            '<div class="actions" style="justify-content:center;margin-top:14px"><a class="btn btn-primary" href="#/qoshish">' + icon('plus') + ' Qo\'lda qo\'shish</a>' +
-            '<a class="btn" href="#/import">' + icon('upload') + ' Excel/CSV dan yuklash</a><a class="btn" href="#/sozlamalar">Namuna ma\'lumot (sinov)</a></div></div>';
-    }
-
-    function qualityList(q) {
-        var items = [
-            ['unusable', 'Narx yoki maydon yo\'q — hisobga kirmaydi', 'bad'],
-            ['noDate', 'E\'lon/bitim sanasi yo\'q', 'bad'],
-            ['noDistrict', 'Tuman/shahar ko\'rsatilmagan', 'bad'],
-            ['outliers', 'Narx tuman medianasidan ±' + AB.Store.settings().outlier + ' % dan ko\'p farq qiladi', 'warn'],
-            ['duplicates', 'Takroriy bo\'lishi mumkin (havola yoki narx+maydon bir xil)', 'warn'],
-            ['stale', 'Eskirgan: ' + AB.Store.settings().stale + ' oydan eski', 'warn'],
-            ['noRate', 'Kurs kiritilmagan — joriy kurs olingan', 'warn'],
-            ['noCoords', 'Koordinata yo\'q (tuman markazi olinadi)', 'warn']
-        ];
-        return '<ul class="quality">' + items.map(function (it) {
-            var n = q[it[0]].length, cls = n ? 'q-' + it[2] : 'q-ok';
-            return '<li><span class="q-ico ' + cls + '" aria-hidden="true">' + (n ? '!' : '✓') + '</span>' +
-                (n ? '<a href="javascript:void 0" data-quality="' + it[0] + '">' + esc(it[1]) + '</a>' : '<span>' + esc(it[1]) + '</span>') +
-                '<span class="q-count">' + F.n(n) + '</span><span class="badge ' + (n ? (it[2] === 'bad' ? 'badge-danger' : 'badge-warning') : 'badge-success') + '">' + (n ? (it[2] === 'bad' ? 'Tuzating' : 'Tekshiring') : 'Yaxshi') + '</span></li>';
-        }).join('') + '</ul>';
-    }
-
-    function indexTable(usable, idx, val, fmtM2, f) {
-        var st = AB.Store.settings();
-        var by = {};
-        usable.forEach(function (r) { if (r.district_id) (by[r.district_id] = by[r.district_id] || []).push(r); });
-        var regMed = {};
-        usable.forEach(function (r) { (regMed[r.region_id] = regMed[r.region_id] || []).push(val(r)); });
-        Object.keys(regMed).forEach(function (k) { regMed[k] = S.median(regMed[k]); });
-        var list = Object.keys(by).map(function (k) {
-            var rows = by[k], v = rows.map(val);
-            var last = rows.map(function (r) { return r.listed_at || ''; }).sort().pop();
-            return { id: Number(k), rows: rows, n: rows.length, med: S.median(v), q1: S.quantile(v, 0.25), q3: S.quantile(v, 0.75), last: last, k: regMed[rows[0].region_id] ? S.median(v) / regMed[rows[0].region_id] : null };
-        }).sort(function (a, b) { return b.n - a.n || b.med - a.med; });
-        if (!list.length) return '<p class="empty-note">Ma\'lumot yo\'q</p>';
-        var shown = f.allDistricts ? list : list.slice(0, 12);
-        return '<div class="table-wrap"><table class="table"><thead><tr><th>Tuman / shahar</th><th>Viloyat</th><th class="num">Analoglar</th><th class="num">Median 1 m²</th><th class="num">Q1 – Q3</th><th class="num">Viloyat medianasiga nisbati</th><th class="num">Oxirgi sana</th></tr></thead><tbody>' +
-            shown.map(function (x) {
-                var weak = x.n < st.min_n;
-                return '<tr class="is-clickable" data-district-row="' + x.id + '" title="Ro\'yxatda ochish"><td class="cell-main">' + esc(Geo.districtName(x.id)) + (weak ? ' <span class="badge badge-warning">kam ma\'lumot</span>' : '') + '</td>' +
-                    '<td class="muted">' + esc(Geo.regionName(Geo.district(x.id).region_id)) + '</td><td class="num">' + F.n(x.n) + '</td><td class="num"><b>' + fmtM2(x.med) + '</b></td>' +
-                    '<td class="num muted">' + fmtM2(x.q1) + ' – ' + fmtM2(x.q3) + '</td><td class="num">' + (x.k ? F.n(x.k, 2) : '—') + '</td><td class="num">' + F.date(x.last) + '</td></tr>';
-            }).join('') + '</tbody></table></div>' +
-            (list.length > shown.length ? '<p class="muted" style="margin:8px 0 0">Yana ' + (list.length - shown.length) + ' ta hudud yashirilgan.</p>' : '');
-    }
-
-    function recentTable(all) {
-        var list = all.slice().sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || '') || b.id - a.id; }).slice(0, 7);
-        return '<div class="table-wrap"><table class="table"><thead><tr><th>Analog</th><th class="num">Maydon</th><th class="num">1 m²</th><th class="num">Sana</th></tr></thead><tbody>' +
-            list.map(function (r) {
-                return '<tr class="is-clickable" onclick="location.hash=\'#/qoshish/' + r.id + '\'"><td><div class="cell-main">' + esc(r.title || E.label(E.TYPES, r.type)) + '</div><div class="cell-sub">' + esc(F.place(r)) + ' · ' + esc(r.source || '—') + '</div></td>' +
-                    '<td class="num">' + F.n(r.area, 1) + ' m²</td><td class="num">' + F.usd(r.$.usd_m2) + '</td><td class="num">' + F.date(r.listed_at) + '</td></tr>';
-            }).join('') + '</tbody></table></div>';
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Analoglar ro'yxati                                                  */
-    /* ------------------------------------------------------------------ */
-
-    var QUALITY_LABELS = {
-        unusable: 'narx yoki maydon yo\'q', noDate: 'sanasi yo\'q', noDistrict: 'tumani yo\'q', outliers: 'chetga chiqqan narx',
-        duplicates: 'takroriy', stale: 'eskirgan', noRate: 'kurs taxminiy', noCoords: 'koordinatasiz'
-    };
-
-    pages.analoglar = function (main) {
-        var f = state.list, PER = 50;
-        var all = AB.prepared();
-        var rows = AB.filter(all, { type: f.type, region_id: f.region, district_id: f.district, deal: f.deal, q: f.q, archived: f.archived });
-        var q = AB.Quality.run(rows);
-        if (f.quality && q[f.quality]) rows = q[f.quality];
-        var outlierIds = {}; q.outliers.forEach(function (r) { outlierIds[r.id] = r.$.outlierOf; });
-        var key = f.sort.replace('-', ''), dir = f.sort.charAt(0) === '-' ? -1 : 1;
-        var get = {
-            id: function (r) { return r.id; }, area: function (r) { return r.area || 0; }, price: function (r) { return r.$.usd || 0; },
-            m2: function (r) { return r.$.usd_m2 || 0; }, date: function (r) { return r.listed_at || ''; }, place: function (r) { return F.place(r); }
-        }[key] || function (r) { return r.id; };
-        rows = rows.slice().sort(function (a, b) { var x = get(a), y = get(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
-        var pages_ = Math.max(1, Math.ceil(rows.length / PER));
-        f.page = Math.min(f.page, pages_);
-        var shown = rows.slice((f.page - 1) * PER, f.page * PER);
-        var selCount = Object.keys(f.sel).filter(function (k) { return f.sel[k]; }).length;
-        var th = function (k, label, cls) {
-            var on = key === k;
-            return '<th class="sortable ' + (cls || '') + '" data-sort="' + k + '">' + label + (on ? (dir < 0 ? ' ↓' : ' ↑') : '') + '</th>';
+        var form = document.getElementById('cat-filter');
+        var submit = function () {
+            var fd = new FormData(form), o = {};
+            fd.forEach(function (v, k) { if (String(v).trim() !== '') o[k] = String(v).trim(); });
+            AB.go(AB.href('katalog', o));
         };
+        form.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
+        form.addEventListener('change', function (e) {
+            if (e.target.name === 'region') form.district.value = '';
+            if (e.target.tagName === 'SELECT' || e.target.type === 'radio' || e.target.type === 'date') submit();
+        });
+        main.querySelector('[data-sort]').addEventListener('change', function (e) { AB.go(link({ sort: e.target.value === 'date' ? '' : e.target.value })); });
+        main.querySelector('[data-filters-open]').addEventListener('click', function () { document.body.classList.add('filters-open'); });
+        main.querySelector('[data-filters-close]').addEventListener('click', function () { document.body.classList.remove('filters-open'); });
+        var ex = main.querySelector('[data-export]');
+        if (ex) ex.addEventListener('click', function () { AB.download(D.id + '-narxlar-' + U.today() + '.csv', AB.CSV.exportAnalogs(rows)); });
 
-        var h = '<div class="page-head"><div><h1>Analoglar</h1><p>' + F.n(rows.length) + ' ta topildi' + (f.quality ? ' · filtr: <span class="badge badge-warning">' + esc(QUALITY_LABELS[f.quality]) + '</span> <a href="javascript:void 0" data-clear-q>olib tashlash</a>' : '') + '</p></div>' +
-            '<div class="actions"><a class="btn btn-primary" href="#/qoshish">' + icon('plus') + ' Qo\'shish</a>' +
-            '<button class="btn" data-export>' + icon('download') + ' CSV (Excel)</button></div></div>';
-        h += '<div class="filters">' +
-            '<label>Qidirish<input class="input" data-l="q" value="' + esc(f.q) + '" placeholder="manzil, mo\'ljal, manba, #id"></label>' +
-            '<label>Turi<select class="input" data-l="type">' + AB.options(E.TYPES, f.type, 'Hammasi') + '</select></label>' +
-            '<label>Viloyat<select class="input" data-l="region">' + AB.regionOptions(f.region, 'Hammasi') + '</select></label>' +
-            '<label>Tuman / shahar<select class="input" data-l="district">' + AB.districtOptions(f.region, f.district, 'Hammasi') + '</select></label>' +
-            '<label>Narx turi<select class="input" data-l="deal">' + AB.options(E.DEALS, f.deal, 'Hammasi') + '</select></label>' +
-            '<label class="chip" style="flex-direction:row;align-self:flex-end"><input type="checkbox" data-l="archived"' + (f.archived ? ' checked' : '') + '> Arxivdagilar ham</label>' +
-            '</div>';
-        if (selCount) {
-            h += '<div class="alert alert-info actions">Tanlangan: <b>' + selCount + '</b> ta' +
-                '<button class="btn btn-sm" data-bulk="compare">' + icon('scale') + ' Qiyosiy tahlilga</button>' +
-                '<button class="btn btn-sm" data-bulk="archive">' + icon('archive') + ' Arxivga / qaytarish</button>' +
-                '<button class="btn btn-sm btn-danger" data-bulk="delete">' + icon('trash') + ' O\'chirish</button>' +
-                '<button class="btn btn-sm" data-bulk="none">Bekor qilish</button></div>';
-        }
-        if (!rows.length) {
-            h += '<div class="card empty"><h2>Analog topilmadi</h2><p>Filtrlarni o\'zgartiring yoki yangi analog qo\'shing.</p></div>';
-        } else {
-            h += '<div class="table-wrap"><table class="table"><thead><tr><th><input type="checkbox" data-all aria-label="Hammasini tanlash"></th>' +
-                th('id', '#') + '<th>Analog</th>' + th('place', 'Hudud') + th('area', 'Maydon', 'num') + th('price', 'Narx', 'num') + th('m2', '1 m²', 'num') + th('date', 'Sana', 'num') + '<th>Belgilar</th><th></th></tr></thead><tbody>' +
-                shown.map(function (r) {
-                    var flags = [];
-                    if (r.demo) flags.push('<span class="badge badge-warning">namuna</span>');
-                    if (r.status === 'archived') flags.push('<span class="badge">arxiv</span>');
-                    if (r.deal === 'sale') flags.push('<span class="badge badge-success">bitim</span>');
-                    if (outlierIds[r.id]) flags.push('<span class="badge badge-danger" title="Tuman medianasi: ' + F.usd(outlierIds[r.id]) + '">chetga chiqqan</span>');
-                    if (!r.listed_at) flags.push('<span class="badge badge-danger">sanasiz</span>');
-                    if (!r.$.usable) flags.push('<span class="badge badge-danger">to\'liq emas</span>');
-                    var price = r.price ? (r.currency === 'USD' ? F.usd(r.price) : F.som(r.price)) : '—';
-                    return '<tr class="' + (f.sel[r.id] ? 'is-picked' : '') + '"><td><input type="checkbox" data-sel="' + r.id + '"' + (f.sel[r.id] ? ' checked' : '') + ' aria-label="Tanlash #' + r.id + '"></td>' +
-                        '<td class="muted tnum">' + r.id + '</td>' +
-                        '<td><div class="cell-main">' + esc(r.title || E.label(E.TYPES, r.type)) + '</div><div class="cell-sub">' + esc(E.label(E.TYPES, r.type)) +
-                        (r.rooms ? ' · ' + r.rooms + ' xona' : '') + (r.floor ? ' · ' + r.floor + '/' + (r.floors_total || '?') + ' qavat' : '') + (r.condition ? ' · ' + esc(r.condition) : '') + '</div>' +
-                        '<div class="cell-sub">' + (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(r.source || 'havola') + '</a>' : esc(r.source || '')) + (r.address ? ' · ' + esc(r.address) : '') + (r.landmark ? ' · ' + esc(r.landmark) : '') + '</div></td>' +
-                        '<td><div>' + esc(r.district_id ? Geo.districtName(r.district_id) : '—') + '</div><div class="cell-sub">' + esc(Geo.regionName(r.region_id)) + '</div></td>' +
-                        '<td class="num">' + F.n(r.area, 1) + ' m²' + (r.land_area ? '<div class="cell-sub">yer ' + F.n(r.land_area) + ' m²</div>' : '') + '</td>' +
-                        '<td class="num">' + price + (r.currency === 'UZS' && r.$.usd ? '<div class="cell-sub">≈ ' + F.usd(r.$.usd) + '</div>' : '') + '</td>' +
-                        '<td class="num"><b>' + F.usd(r.$.usd_m2) + '</b><div class="cell-sub">' + F.som(r.$.uzs_m2) + '</div></td>' +
-                        '<td class="num">' + F.date(r.listed_at) + '</td><td>' + flags.join(' ') + '</td>' +
-                        '<td class="num"><a class="btn btn-sm" href="#/qoshish/' + r.id + '" title="Tahrirlash" aria-label="Tahrirlash">' + icon('edit', 14) + '</a></td></tr>';
-                }).join('') + '</tbody></table></div>';
-            if (pages_ > 1) {
-                h += '<div class="pager">' + ((f.page - 1) * PER + 1) + '–' + Math.min(f.page * PER, rows.length) + ' / ' + rows.length +
-                    '<button class="btn btn-sm" data-page="-1"' + (f.page <= 1 ? ' disabled' : '') + '>←</button><button class="btn btn-sm" data-page="1"' + (f.page >= pages_ ? ' disabled' : '') + '>→</button></div>';
+        // Tanlash va ommaviy amallar
+        var bulk = function () {
+            var ids = Object.keys(state.sel).map(Number).filter(function (id) { return AB.Store.get(id); });
+            var box = document.getElementById('bulk');
+            if (!ids.length) { box.innerHTML = ''; return; }
+            box.innerHTML = '<div class="bulk-bar"><b>' + ids.length + ' ta tanlandi</b>' +
+                '<button class="btn btn-sm" data-b="fv">' + icon('send', 14) + ' fair-valuejs (JSON)</button>' +
+                '<button class="btn btn-sm" data-b="csv">' + icon('file-spreadsheet', 14) + ' Excel</button>' +
+                '<button class="btn btn-sm" data-b="archive">' + icon('archive', 14) + ' Arxivga</button>' +
+                '<button class="btn btn-sm btn-danger" data-b="delete">' + icon('trash-2', 14) + ' O\'chirish</button>' +
+                '<button class="btn btn-sm btn-ghost" data-b="clear">' + icon('x', 14) + ' Bekor</button></div>';
+            box.querySelectorAll('[data-b]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var list = ids.map(function (id) { return AB.Store.get(id); });
+                    if (b.dataset.b === 'fv') AB.download(D.id + '-fair-value-' + U.today() + '.json', JSON.stringify({ source: 'analog-bazasi', site: D.id, exported_at: new Date().toISOString(), items: list.map(D.toFV) }, null, 2), 'application/json');
+                    if (b.dataset.b === 'csv') AB.download(D.id + '-tanlangan-' + U.today() + '.csv', AB.CSV.exportAnalogs(AB.prepared(list)));
+                    if (b.dataset.b === 'archive') { list.forEach(function (a) { AB.Store.update(a.id, { status: 'archived' }); }); state.sel = {}; AB.toast(list.length + ' ta arxivga olindi'); route(); }
+                    if (b.dataset.b === 'delete') { if (!confirm(list.length + ' ta yozuv butunlay o\'chiriladi. Davom etasizmi?')) return; AB.Store.remove(ids); state.sel = {}; AB.toast(list.length + ' ta o\'chirildi'); route(); }
+                    if (b.dataset.b === 'clear') { state.sel = {}; route(); }
+                });
+            });
+        };
+        main.querySelectorAll('[data-sel]').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                if (cb.checked) state.sel[cb.dataset.sel] = true; else delete state.sel[cb.dataset.sel];
+                var holder = cb.closest('.acard, tr'); if (holder) holder.classList.toggle('is-picked', cb.checked);
+                bulk();
+            });
+        });
+        var allBox = main.querySelector('[data-all]');
+        if (allBox) allBox.addEventListener('change', function () { main.querySelectorAll('[data-sel]').forEach(function (cb) { cb.checked = allBox.checked; cb.dispatchEvent(new Event('change')); }); });
+        bulk();
+
+        var cm = document.getElementById('cat-map');
+        if (cm) {
+            var m = AB.map(cm, [41.4, 64.5], 6);
+            if (m) {
+                var g = L.featureGroup().addTo(m), n = 0;
+                rows.slice(0, 2500).forEach(function (r) {
+                    var p = r.$.point; if (!p) return;
+                    n++;
+                    L.circleMarker([p.lat, p.lng], { radius: 6, weight: 1.5, color: '#fff', fillColor: D.category(r.category).color, fillOpacity: .92 })
+                        .bindPopup('<div class="map-pop"><b>' + esc(F.title(r)) + '</b><span>' + esc(F.placeFull(r)) + '</span><em>' + F.usd(r.$.usd) + (D.unit ? ', ' + F.usd(r.$.unit) + ' / m²' : '') + '</em><a href="#/analog/' + r.id + '">Ochish →</a></div>').addTo(g);
+                });
+                if (n) m.fitBounds(g.getBounds().pad(0.1), { maxZoom: 13 });
             }
         }
+        function fp(label, control) { return '<div class="fp-field"><label>' + esc(label) + '</label>' + control + '</div>'; }
+    };
+    function distinct(rows, key) {
+        var seen = {};
+        rows.forEach(function (r) { if (U.has(r[key])) seen[r[key]] = (seen[r[key]] || 0) + 1; });
+        return Object.keys(seen).sort(function (a, b) { return seen[b] - seen[a]; }).slice(0, 60);
+    }
+    AB.distinct = distinct;
+
+    /* ------------------------------------------------------------------ */
+    /* Analog sahifasi                                                      */
+    /* ------------------------------------------------------------------ */
+
+    pages.analog = function (main, args, query) {
+        var a = AB.Store.get(args[0]);
+        if (!a) {
+            AB.view({ title: 'Topilmadi', nav: 'katalog' });
+            main.innerHTML = X.head({ crumbs: [['Katalog', '#/katalog']], title: 'Yozuv topilmadi' }) + '<div class="wrap section">' + X.empty({ icon: 'circle-help', title: 'Yozuv #' + esc(args[0]) + ' topilmadi', slot: '<a class="btn" href="#/katalog">Katalogga qaytish</a>' }) + '</div>';
+            return;
+        }
+        var r = AB.prepared([a])[0], c = r.$, cat = D.category(a.category), st = AB.Store.settings();
+        AB.view({ title: F.title(a), nav: 'katalog' });
+        var peers = AB.filter(AB.prepared(), { category: a.category, months: 24 }).filter(function (x) { return x.$.unit !== null; });
+        var group = peers.filter(function (x) { return D.groupKey(x) === D.groupKey(r); });
+        var ref = group.length >= 4 ? { list: group, name: D.unit ? (a.district_id ? Geo.districtName(a.district_id) : Geo.regionName(a.region_id)) : [a.brand, a.model].filter(Boolean).join(' ') } : null;
+        if (!ref && D.unit) { var reg = peers.filter(function (x) { return x.region_id === a.region_id; }); if (reg.length >= 4) ref = { list: reg, name: Geo.regionName(a.region_id) }; }
+        var photos = a.photos || [];
+
+        var h = X.head({ crumbs: [['Katalog', '#/katalog'], [cat.short, AB.href('katalog', { cat: cat.id })], ['#' + a.id]], title: F.title(a),
+            sub: '<span class="head-chips">' + X.catChip(a.category) + (a.deal === 'sale' ? '<span class="tag tag-sale">Bitim narxi</span>' : '<span class="tag">Taklif narxi</span>') +
+                (a.status === 'archived' ? '<span class="tag tag-muted">Arxivda</span>' : '') + '</span>' +
+                '<span class="head-place">' + esc([F.placeFull(a), a.landmark].filter(Boolean).join(', ') || '—') + '</span>',
+            actions: '<a class="btn" href="#/qoshish/' + a.id + '">' + icon('square-pen', 16) + ' Tahrirlash</a><button class="btn" type="button" data-print>' + icon('printer', 16) + '<span class="hide-sm"> Chop etish</span></button>' +
+                '<div class="dropdown" data-dropdown><button class="btn btn-icon" type="button" data-dropdown-toggle aria-label="Yana" aria-expanded="false">' + icon('ellipsis', 18) + '</button><div class="dropdown-menu">' +
+                '<button class="dropdown-item" type="button" data-archive>' + icon(a.status === 'archived' ? 'archive-restore' : 'archive', 16) + (a.status === 'archived' ? ' Arxivdan qaytarish' : ' Arxivga') + '</button>' +
+                '<button class="dropdown-item is-danger" type="button" data-delete>' + icon('trash-2', 16) + ' O\'chirish</button></div></div>' });
+
+        h += '<div class="wrap section-tight"><div class="detail-layout"><div class="detail-main">';
+        // Galereya
+        if (photos.length) {
+            h += '<div class="gallery"><button class="gallery-main" type="button" data-open="0" aria-label="Rasmni kattalashtirish"><span class="ph has-photo"><img alt="" data-photo="' + esc(photos[0]) + '" data-size="full"></span><span class="gallery-zoom">' + icon('maximize-2', 16) + '</span></button>' +
+                (photos.length > 1 ? '<div class="gallery-thumbs">' + photos.map(function (p, i) { return '<button type="button" data-open="' + i + '" aria-label="Rasm ' + (i + 1) + '"><span class="ph has-photo"><img alt="" data-photo="' + esc(p) + '"></span></button>'; }).join('') + '</div>' : '') + '</div>';
+        } else {
+            // Rasm yo'q — chizma varag'i: yozuvdan chizilgan ko'rinish va burchak shtampi
+            var st6 = D.id === 'vehicles'
+                ? [['Toifa', cat.short], ['Yili', a.year_made], [a.hours ? 'Moto-soat' : 'Probeg', a.hours ? F.n(a.hours) : U.has(a.mileage) ? F.n(a.mileage) + ' km' : null], ['Quvvati', a.power ? F.n(a.power) + ' o.k.' : a.power_kw ? F.n(a.power_kw) + ' kVt' : null], ['Holati', a.condition], ['Sana', a.listed_at ? F.date(a.listed_at) : null]]
+                : [['Toifa', cat.short], ['Maydon', D.measure(a) ? F.n(D.measure(a), D.measure(a) % 1 ? 1 : 0) + ' m²' : null], ['Qavat', a.floors_total ? (a.floor && !a.detached ? a.floor + ' / ' : '') + a.floors_total : null], ['Qurilgan', a.year_built], ['Ta\'mir', a.condition], ['Sana', a.listed_at ? F.date(a.listed_at) : null]];
+            var cell = function (x) { return '<th>' + x[0] + '</th><td>' + esc(U.has(x[1]) ? String(x[1]) : '—') + '</td>'; };
+            h += '<div class="sheet"><div class="sheet-art">' + AB.Art.of(a).replace('class="art"', 'class="art is-fine"') + '</div><a class="sheet-add" href="#/qoshish/' + a.id + '">' + icon('camera', 16) + ' Rasm qo\'shish</a>' +
+                '<table class="sheet-stamp"><tbody><tr>' + cell(st6[0]) + cell(st6[1]) + '</tr><tr>' + cell(st6[2]) + cell(st6[3]) + '</tr><tr>' + cell(st6[4]) + cell(st6[5]) + '</tr></tbody></table></div>';
+        }
+
+        // Xususiyatlar
+        var specRows = [['Toifa', esc(cat.label)]];
+        D.sections.forEach(function (sec) {
+            D.fields.filter(function (f) { return f.sec === sec.id && AB.Fields.applies(f, a.category) && U.has(a[f.key]); }).forEach(function (f) { specRows.push([f.label, esc(AB.Fields.text(f, a[f.key]))]); });
+        });
+        h += X.card({ title: 'Xususiyatlar', icon: 'list-checks', sub: 'Maydonlar fair-valuejs dagi ' + (D.id === 'vehicles' ? (cat.fv === 'vehicles' ? 'avtotransport' : 'aktivlar') : 'ko\'chmas mulk') + ' obyekti bilan bir xil' },
+            '<dl class="spec-list">' + specRows.map(function (s) { return '<div><dt>' + esc(s[0]) + '</dt><dd>' + s[1] + '</dd></div>'; }).join('') + '</dl>');
+
+        // Joylashuv
+        h += X.card({ title: 'Joylashuv', icon: 'map-pin' }, '<dl class="spec-list">' +
+            '<div><dt>Viloyat</dt><dd>' + esc(Geo.regionName(a.region_id)) + '</dd></div><div><dt>Tuman / shahar</dt><dd>' + (a.district_id ? esc(Geo.districtName(a.district_id)) : '<span class="badge badge-danger">ko\'rsatilmagan</span>') + '</dd></div>' +
+            (D.map ? '<div><dt>Mo\'ljal</dt><dd>' + esc(a.landmark || '—') + '</dd></div>' : '') + '<div><dt>Manzil</dt><dd>' + esc(a.address || '—') + '</dd></div></dl>' +
+            (D.map ? '<div class="map-canvas is-short" id="show-map" style="margin-top:14px"></div>' : ''));
+
+        // fair-valuejs uchun
+        var fv = JSON.stringify(D.toFV(a), null, 2);
+        h += X.card({ title: 'fair-valuejs uchun', icon: 'send', sub: 'Shu yozuv fair-valuejs dagi maydon nomlari bilan — baholash obyektiga tortishga tayyor.',
+            actions: '<button class="btn btn-sm" type="button" data-fv-copy>' + icon('copy', 14) + ' Nusxalash</button><button class="btn btn-sm" type="button" data-fv-dl>' + icon('download', 14) + ' JSON</button>' },
+            '<details class="code-fold"><summary>Ma\'lumotni ko\'rish</summary><pre class="code">' + esc(fv) + '</pre></details>');
+        h += '</div><aside class="detail-side">';
+
+        // Narx
+        h += '<div class="price-card"><p class="pc-label">' + (a.deal === 'sale' ? 'Bitim narxi' : 'Taklif narxi') + '</p><p class="pc-value">' + F.usd(c.usd) + '</p>' +
+            '<p class="pc-sub">' + (a.currency === 'UZS' ? F.som(a.price) + ', kurs ' + F.n(c.rate, 2) : '≈ ' + F.som(c.uzs)) + (c.rate_estimated ? ' <span class="tag tag-warn">joriy kurs</span>' : '') + '</p>' +
+            (D.unit ? '<div class="pc-unit"><span>' + D.unit.name + '</span><b>' + F.usd(c.unit) + '</b><small>' + F.som(c.unit_uzs) + '</small></div>' : '') +
+            '<div class="pc-rows"><div><span>Sana</span><b>' + (a.listed_at ? F.date(a.listed_at) : '—') + '</b></div><div><span>Narx turi</span><b>' + (a.deal === 'sale' ? 'bitim' : 'taklif (' + F.pct(st.bargain, 0) + ' savdolashish)') + '</b></div>' +
+            '<div><span>Kiritgan</span><b>' + esc(a.author || '—') + '</b></div><div><span>Qo\'shilgan</span><b>' + F.date(a.created_at) + '</b></div></div>';
+        if (ref && c.unit) {
+            var vals = ref.list.map(function (x) { return x.$.unit; }), med = S.median(vals), q1 = S.quantile(vals, 0.25), q3 = S.quantile(vals, 0.75);
+            var lo = Math.min(S.quantile(vals, 0.05), c.unit), hi = Math.max(S.quantile(vals, 0.95), c.unit), pos = function (v) { return U.clamp((v - lo) / (hi - lo || 1) * 100, 0, 100); };
+            var diff = (c.unit / med - 1) * 100;
+            h += '<div class="pc-meter"><p>' + esc(ref.name) + ' medianasiga nisbatan (' + ref.list.length + ' ta)</p><div class="meter"><span class="meter-band" style="left:' + pos(q1) + '%;width:' + (pos(q3) - pos(q1)) + '%"></span><span class="meter-med" style="left:' + pos(med) + '%"></span><span class="meter-mark" style="left:' + pos(c.unit) + '%"></span></div>' +
+                '<div class="meter-scale"><span>' + F.usd(lo) + '</span><b class="' + (Math.abs(diff) > st.outlier ? 'is-bad' : 'is-ok') + '">' + F.pct(diff) + '</b><span>' + F.usd(hi) + '</span></div></div>';
+        }
+        h += '<div class="pc-actions"><button class="btn btn-primary btn-block" type="button" data-fv-copy>' + icon('copy', 16) + ' fair-valuejs uchun nusxalash</button></div></div>';
+
+        // Tekshiruv
+        var checks = [
+            [c.usable, 'Narx' + (D.unit ? ' va o\'lchov' : '') + ' bor'], [!!a.listed_at, 'Sana ko\'rsatilgan'], [!!a.district_id, 'Tuman / shahar ko\'rsatilgan'],
+            [!c.rate_estimated, 'Sana bo\'yicha kurs yozilgan'], [photos.length > 0, 'Rasm bor']
+        ].concat(D.map ? [[U.has(a.lat), 'Xaritada nuqtasi bor']] : []);
+        h += X.card({ title: 'Tekshiruv', icon: 'clipboard-check' }, '<ul class="check-rows">' + checks.map(function (x) { return '<li class="' + (x[0] ? 'ok' : 'no') + '">' + icon(x[0] ? 'circle-check' : 'circle-x', 16) + esc(x[1]) + '</li>'; }).join('') + '</ul>');
+        h += '</aside></div>';
+
+        // O'xshashlar
+        var sim = D.compare.ready(D.compare.fromAnalog(a)) ? D.compare.run(Object.assign(D.compare.fromAnalog(a), { date: U.today() }), { exclude: a.id, max: 4, farOk: true }) : null;
+        if (sim && sim.candidates.length) {
+            h += '<div class="section-head"><h2>O\'xshash obyektlar</h2></div>' +
+                '<div class="card-grid">' + sim.candidates.slice(0, 4).map(function (cd) { return X.acard(cd.row, { compact: true }); }).join('') + '</div>';
+        }
+        h += '</div>';
         main.innerHTML = h;
 
-        var deb;
-        main.querySelectorAll('[data-l]').forEach(function (inp) {
-            var ev = inp.tagName === 'INPUT' && inp.type !== 'checkbox' ? 'input' : 'change';
-            inp.addEventListener(ev, function () {
-                var k = inp.dataset.l;
-                f[k] = inp.type === 'checkbox' ? inp.checked : inp.value;
-                if (k === 'region') f.district = '';
-                f.page = 1;
-                clearTimeout(deb);
-                deb = setTimeout(function () {
-                    route();
-                    if (k === 'q') { var s = document.querySelector('[data-l="q"]'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
-                }, k === 'q' ? 250 : 0);
-            });
+        // Xarita
+        var sm = document.getElementById('show-map');
+        if (sm) {
+            var p = c.point, m = AB.map(sm);
+            if (m && p) {
+                m.setView([p.lat, p.lng], p.exact ? 15 : 11);
+                if (p.exact) L.marker([p.lat, p.lng], { icon: AB.pin() }).addTo(m);
+                else L.circle([p.lat, p.lng], { radius: 3000, color: AB.cssVar('--brand'), weight: 1, fillOpacity: .08 }).addTo(m).bindTooltip('Tuman markazi (taxminiy)');
+            }
+        }
+        // Galereya
+        main.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { if (photos.length) AB.lightbox(photos, Number(b.dataset.open)); }); });
+        main.querySelector('[data-print]').addEventListener('click', function () { window.print(); });
+        main.querySelectorAll('[data-fv-copy]').forEach(function (b) { b.addEventListener('click', function () { AB.copy(fv, 'fair-valuejs uchun ma\'lumot nusxalandi'); }); });
+        main.querySelector('[data-fv-dl]').addEventListener('click', function () { AB.download(D.id + '-yozuv-' + a.id + '.json', fv, 'application/json'); });
+        main.querySelector('[data-archive]').addEventListener('click', function () {
+            AB.Store.update(a.id, { status: a.status === 'archived' ? 'active' : 'archived' });
+            AB.toast(a.status === 'archived' ? 'Arxivga olindi' : 'Arxivdan qaytarildi'); route();
         });
-        var cq = main.querySelector('[data-clear-q]'); if (cq) cq.addEventListener('click', function () { f.quality = ''; route(); });
-        main.querySelectorAll('[data-sort]').forEach(function (t) {
-            t.addEventListener('click', function () { var k = t.dataset.sort; f.sort = (f.sort === '-' + k ? '' : '-') + k; route(); });
+        main.querySelector('[data-delete]').addEventListener('click', function () {
+            if (!confirm('Yozuv #' + a.id + ' butunlay o\'chiriladi. Davom etasizmi?')) return;
+            AB.Store.remove(a.id); AB.toast('Yozuv #' + a.id + ' o\'chirildi'); AB.go(AB.href('katalog', { cat: a.category }));
         });
-        main.querySelectorAll('[data-page]').forEach(function (b) { b.addEventListener('click', function () { f.page += Number(b.dataset.page); route(); }); });
-        main.querySelectorAll('[data-sel]').forEach(function (c) { c.addEventListener('change', function () { f.sel[c.dataset.sel] = c.checked; route(); }); });
-        var allBox = main.querySelector('[data-all]');
-        if (allBox) allBox.addEventListener('change', function () { shown.forEach(function (r) { f.sel[r.id] = allBox.checked; }); route(); });
-        main.querySelector('[data-export]').addEventListener('click', function () {
-            AB.download('analoglar-' + U.today() + '.csv', AB.CSV.exportAnalogs(rows));
+        if (query.print) setTimeout(function () { window.print(); }, 400);
+    };
+
+    /** Rasmlarni katta ko'rish */
+    AB.lightbox = function (ids, start) {
+        var i = start || 0, box = document.createElement('div');
+        box.className = 'lightbox';
+        box.innerHTML = '<button class="lb-close" type="button" aria-label="Yopish">' + icon('x', 24) + '</button>' +
+            (ids.length > 1 ? '<button class="lb-prev" type="button" aria-label="Oldingi">' + icon('chevron-left', 28) + '</button><button class="lb-next" type="button" aria-label="Keyingi">' + icon('chevron-right', 28) + '</button>' : '') +
+            '<img alt=""><p class="lb-count"></p>';
+        document.body.appendChild(box);
+        var img = box.querySelector('img');
+        var show = function () { box.querySelector('.lb-count').textContent = (i + 1) + ' / ' + ids.length; AB.Photos.get(ids[i]).then(function (r) { if (r) img.src = r.full; }); };
+        var close = function () { box.remove(); document.removeEventListener('keydown', key); };
+        var key = function (e) { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') { i = (i + 1) % ids.length; show(); } if (e.key === 'ArrowLeft') { i = (i - 1 + ids.length) % ids.length; show(); } };
+        box.addEventListener('click', function (e) {
+            if (e.target.closest('.lb-close') || e.target === box) close();
+            else if (e.target.closest('.lb-next')) { i = (i + 1) % ids.length; show(); }
+            else if (e.target.closest('.lb-prev')) { i = (i - 1 + ids.length) % ids.length; show(); }
         });
-        main.querySelectorAll('[data-bulk]').forEach(function (b) {
-            b.addEventListener('click', function () {
-                var ids = Object.keys(f.sel).filter(function (k) { return f.sel[k]; }).map(Number);
-                var act = b.dataset.bulk;
-                if (act === 'none') { f.sel = {}; route(); return; }
-                if (act === 'delete') {
-                    if (!confirm(ids.length + ' ta analog butunlay o\'chiriladi. Qaytarib bo\'lmaydi (zaxira nusxangiz bo\'lmasa). Davom etasizmi?')) return;
-                    AB.Store.remove(ids); f.sel = {}; AB.toast(ids.length + ' ta analog o\'chirildi'); route(); return;
-                }
-                if (act === 'archive') {
-                    ids.forEach(function (id) { var a = AB.Store.get(id); if (a) a.status = a.status === 'archived' ? 'active' : 'archived'; });
-                    AB.Store.save(); f.sel = {}; route(); return;
-                }
-                if (act === 'compare') {
-                    var first = AB.Store.get(ids[0]);
-                    AB.state.compare = AB.state.compare || {};
-                    AB.state.compare.chosen = ids;
-                    if (first) AB.state.compare.subject = Object.assign({}, AB.state.compare.subject || {}, { type: first.type });
-                    f.sel = {};
-                    AB.go('#/qiyosiy');
-                }
-            });
-        });
+        document.addEventListener('keydown', key);
+        show();
     };
 
     /* ------------------------------------------------------------------ */
@@ -472,17 +582,37 @@
     /* ------------------------------------------------------------------ */
 
     AB.start = function () {
+        AB.sprite();
         AB.Store.load();
-        shell();
-        window.addEventListener('hashchange', route);
-        var resize;
-        window.addEventListener('resize', function () {
-            clearTimeout(resize);
-            resize = setTimeout(function () { if (/^#\/?(dashboard)?$/.test(location.hash || '#/')) route(); }, 250);
+        document.body.classList.add('site', 'site-' + D.id);
+        document.getElementById('app').innerHTML = header() + '<div class="app-main">' + topbar() + '<main id="main" class="site-main"></main>' + footer() + '</div>';
+        var search = document.querySelector('[data-search]');
+        search.addEventListener('submit', function (e) { e.preventDefault(); var q = search.q.value.trim(); search.q.blur(); AB.go(AB.href('katalog', { q: q })); });
+        document.addEventListener('keydown', function (e) {
+            var t = e.target, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
+            if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === '/') { e.preventDefault(); search.q.focus(); }
+            else if (e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') { e.preventDefault(); AB.go('#/qoshish'); }
         });
+        var hdr = document.getElementById('site-header');
+        window.addEventListener('scroll', function () { hdr.classList.toggle('is-scrolled', window.scrollY > 8); }, { passive: true });
+
+        document.addEventListener('click', function (e) {
+            var toggle = e.target.closest('[data-dropdown-toggle]');
+            document.querySelectorAll('[data-dropdown].is-open').forEach(function (d) { if (!toggle || !d.contains(toggle)) { d.classList.remove('is-open'); var t = d.querySelector('[data-dropdown-toggle]'); if (t) t.setAttribute('aria-expanded', 'false'); } });
+            if (toggle) { var dd = toggle.closest('[data-dropdown]'); var open = !dd.classList.contains('is-open'); dd.classList.toggle('is-open', open); toggle.setAttribute('aria-expanded', String(open)); }
+            if (e.target.closest('[data-nav-toggle]')) { e.preventDefault(); document.body.classList.toggle('nav-open'); }
+            if (e.target.closest('#site-nav a')) document.body.classList.remove('nav-open');
+            if (e.target.closest('[data-rate-refresh]')) {
+                AB.Rates.refresh().then(function (rate) { AB.toast(rate ? 'Kurs yangilandi: ' + F.n(rate, 2) + ' so\'m' : 'cbu.uz javob bermadi', rate ? 'success' : 'error'); AB.refreshChrome(); });
+            }
+            if (e.target.closest('[data-backup]')) AB.Store.exportJSON(true).then(function (t) { AB.download(D.id + '-zaxira-' + U.today() + '.json', t, 'application/json'); });
+            if (e.target.closest('[data-csv-all]')) AB.download(D.id + '-narxlar-' + U.today() + '.csv', AB.CSV.exportAnalogs(AB.prepared()));
+        });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { document.body.classList.remove('nav-open', 'filters-open'); } });
+        window.addEventListener('hashchange', route);
         route();
-        // Bugungi kurs (bir kunda bir marta)
         var st = AB.Store.settings();
-        if (st.usd_rate_day !== U.today()) AB.Rates.refresh().then(function (r) { if (r) foot(); });
+        if (!st.usd_rate || st.usd_rate_day !== U.today()) AB.Rates.refresh().then(function (rate) { if (rate) AB.refreshChrome(); });
     };
 })();
