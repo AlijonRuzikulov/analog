@@ -19,8 +19,6 @@ body.site-portal {
 .q-nav { position: absolute; inset: 0 0 auto; z-index: 5; }
 .q-nav-in { display: flex; align-items: center; justify-content: space-between; height: 76px; }
 .q-nav .brand-mark b { font-size: 24px; font-weight: 700; }
-.q-fv { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--p-text-2); transition: color .15s, background-color .15s; }
-.q-fv:hover { color: #fff; background: rgba(255, 255, 255, .06); }
 
 /* ---------- Bosh qism ------------------------------------------------------ */
 .hero { position: relative; display: flex; flex-direction: column; min-height: max(100vh, 720px); overflow: hidden; isolation: isolate; }

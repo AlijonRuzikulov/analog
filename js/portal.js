@@ -12,7 +12,6 @@
     if (/^#\/.+/.test(location.hash)) { location.replace('mulk/' + location.hash); return; }
 
     var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var FV_URL = 'https://fair-valuejs.greenleaftr.workers.dev/';
 
     var SEC = [
         { id: 're', D: DOM.realestate, href: 'mulk/', title: 'Ko\'chmas mulk', icon: 'building', rgb: [52, 211, 153] },
@@ -44,12 +43,11 @@
 
     function page() {
         var more = SEC[1].count > SEC[0].count ? 1 : 0;
-        return '<header class="q-nav"><div class="wrap q-nav-in"><a class="brand" href="./" aria-label="Qiyos — bosh sahifa">' + AB.wordmark(30) + '</a>' +
-            '<a class="q-fv" href="' + FV_URL + '" target="_blank" rel="noopener">fair-valuejs ' + icon('arrow-up-right', 16) + '</a></div></header>' +
+        return '<header class="q-nav"><div class="wrap q-nav-in"><a class="brand" href="./" aria-label="Qiyos — bosh sahifa">' + AB.wordmark(30) + '</a></div></header>' +
             '<main class="page-portal"><section class="hero" data-sec="' + more + '"><canvas class="terrain" id="terrain" aria-hidden="true"></canvas><div class="hero-fade" aria-hidden="true"></div>' +
             '<div class="wrap hero-in"><div class="hero-copy" data-rv>' +
-            '<h1>Baholovchining o\'z narx bazasi</h1>' +
-            '<p class="hero-lead">Ko\'chmas mulk, mashina va texnika narxlarini yig\'ib boring. Baholashda fair-valuejs ularni analog sifatida oladi.</p>' +
+            '<h1>O\'zbekiston bo\'ylab narxlar</h1>' +
+            '<p class="hero-lead">Ko\'chmas mulk, mashina va texnika narxlari — tumani, sanasi, rasmi va xususiyatlari bilan. Xaritada qaysi tumanda nechta yozuv borligi ko\'rinadi.</p>' +
             '<div class="hero-doors">' + SEC.map(function (s, i) {
                 return '<div class="hdoor hdoor-' + s.id + '" data-sec="' + i + '">' +
                     '<a class="hdoor-main" href="' + s.href + '#/katalog"><i>' + icon(s.icon, 20) + '</i><span><b>' + esc(s.title) + '</b><small>' + (s.count ? F.n(s.count) + ' ta yozuv' : 'Hali yozuv yo\'q') + '</small></span>' + icon('arrow-right', 18) + '</a>' +
