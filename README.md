@@ -1,6 +1,6 @@
 # Qiyos
 
-**Qiyos** — baholovchining o'z narx bazasi. Bitta veb-sayt, ikki bo'lim: ko'chmas mulk (zumrad rang) va
+**Qiyos** — baholovchilarning umumiy narx bazasi. Bitta veb-sayt, ikki bo'lim: ko'chmas mulk (zumrad rang) va
 mashina va texnika (binafsha rang). Narxlar shu yerga yig'iladi (qo'lda yoki Excel dan), baholashda esa
 fair-valuejs ularni analog sifatida oladi. Kirish sahifasidagi ikki tugma to'g'ridan-to'g'ri o'sha bo'limning
 narxlar jadvaliga (katalogiga) olib boradi:
@@ -55,19 +55,86 @@ Kirish sahifasidagi xarita:
   ko'rsatadi (rangi ham o'zgaradi). Toshkentdan sekin to'lqin tarqalib turadi.
 
 Harakatni kamaytirish yoqilgan bo'lsa (`prefers-reduced-motion`), animatsiyalar o'chadi va xarita bitta kadr bo'lib chiziladi.
-Namuna (to'qima) ma'lumot yo'q: bazada faqat o'zingiz kiritgan yoki yuklagan yozuvlar bo'ladi. Avvalgi versiyadan
-brauzerda qolgan namuna yozuvlar ochilganda avtomatik o'chiriladi.
+Namuna (to'qima) ma'lumot yo'q: bazada faqat baholovchilar kiritgan yoki yuklagan yozuvlar bo'ladi. Avvalgi
+versiyadan brauzerda qolgan namuna yozuvlar serverga yuklanmaydi.
+
+## Umumiy baza (server)
+
+Yozuvlar hammaga bitta: bir kompyuterda qo'shilgan yozuv boshqa kompyuterlarda ham ko'rinadi.
+
+- **Qayerda:** sayt Cloudflare Worker `analog` da ishlaydi (<https://analog.greenleaftr.workers.dev>).
+  Yozuvlar — Cloudflare D1 (`analog-db`), rasmlar — Cloudflare R2 (`analog-photos`). PR ko'rinishlari (preview)
+  alohida bazada ishlaydi: `analog-db-preview` va `analog-photos-preview` — sinov yozuvlari haqiqiy bazaga tushmaydi.
+  Jadval birinchi so'rovda o'zi yaratiladi.
+- **O'qish hammaga ochiq**, yozish (qo'shish, o'zgartirish, o'chirish, rasm yuklash) — faqat **kalit** bilan.
+  Kalitni har bir baholovchi bir marta kiritadi: *Sozlamalar → Umumiy baza → Kalit*. U shu brauzerda saqlanadi.
+- **Brauzer keshi:** oxirgi ko'rilgan yozuvlar brauzerda ham saqlanadi, shuning uchun internet uzilsa katalog ochilaveradi
+  (lekin yangi yozuv qo'shib bo'lmaydi). Sahifa ochilganda, bo'limlar o'rtasida o'tganda va har daqiqada faqat
+  o'zgarganlar olinadi.
+- **Eski yozuvlarni ko'chirish:** umumiy bazagacha yozuvlar har kimning o'z brauzerida turardi. Shu brauzerda shunday
+  yozuvlar bo'lsa, *Sozlamalar → Umumiy baza* da **"Serverga yuklash"** tugmasi chiqadi: yozuvlar rasmlari bilan
+  serverga o'tadi (bir xil yozuv ikki marta tushmaydi). Har bir kompyuterda bir marta bosish kifoya.
+  *Zaxiradan tiklash* (JSON) ham endi serverga qo'shadi — bazada borlari o'tkazib yuboriladi.
+
+### Yozish kaliti (`ACCESS_KEY`)
+
+Kalitni o'zingiz o'ylab toping (uzun, tasodifiy) va Cloudflare'ga **secret** sifatida qo'ying. Kodga va gitga yozilmaydi.
+
+- **Asosiy sayt:** Cloudflare dashboard → *Workers & Pages → analog → Settings → Variables and Secrets* → `ACCESS_KEY` (Secret),
+  yoki terminalda `npx wrangler secret put ACCESS_KEY`.
+- **PR ko'rinishlari:** o'sha joyda *Previews* uchun ham `ACCESS_KEY` qo'ying,
+  yoki `npx wrangler preview base-config secret put ACCESS_KEY`. Qo'yilmasa, ko'rinishda faqat o'qish ishlaydi.
+
+Kalitni almashtirsangiz, baholovchilar yangisini Sozlamalarda qayta kiritadi. Kalit qo'yilmagan bo'lsa server
+yozishni rad etadi ("ACCESS_KEY o'rnatilmagan").
+
+### API
+
+Barcha javoblar JSON. `<bo'lim>` — `realestate` (yoki `mulk`) va `vehicles` (yoki `texnika`).
+Yozish so'rovlarida `X-Qiyos-Key: <kalit>` sarlavhasi kerak.
+
+| So'rov | Nima qiladi |
+|---|---|
+| `GET /api` | Holat: yozish va rasmlar yoqilganmi |
+| `GET /api/summary` | Har bo'limda nechta yozuv, tumanlar bo'yicha (kirish sahifasidagi xarita uchun) |
+| `GET /api/<bo'lim>/records?since=REV` | Yozuvlar ro'yxati; `since` berilsa faqat o'zgarganlar va o'chirilganlar (`deleted`) |
+| `GET /api/<bo'lim>/records/<id>` | Bitta yozuv |
+| `POST /api/<bo'lim>/records` | Qo'shish: `{"records":[…]}` (100 tagacha). Raqamni (`id`) server beradi |
+| `PATCH /api/<bo'lim>/records/<id>` | O'zgartirish: `{"changes":{…}}` — faqat berilgan maydonlar o'zgaradi |
+| `DELETE /api/<bo'lim>/records/<id>` | O'chirish (rasmlari bilan). Raqam qayta ishlatilmaydi |
+| `GET /api/photos/<id>/full` va `/thumb` | Rasm; `PUT` — yuklash (kalit bilan, 8 MB gacha) |
+
+### fair-valuejs uchun
+
+fair-valuejs analoglarni to'g'ridan-to'g'ri serverdan olishi mumkin (kalit kerak emas, CORS ochiq).
+Javob analog sahifasidagi **"fair-valuejs uchun"** JSON bilan bir xil shaklda.
+
+| So'rov | Javob |
+|---|---|
+| `GET /api/<bo'lim>/fv/<id>` | Bitta analog: `{analog, real_estate}` yoki `{analog, vehicles/assets}` |
+| `GET /api/<bo'lim>/fv?…` | Bir nechta: `{source, site, exported_at, items:[…]}` (katalogdagi "fair-valuejs JSON" fayli bilan bir xil) |
+
+Filtrlar (ixtiyoriy): `ids=1,2,3`, `category=`, `region_id=`, `district_id=`, `deal=`, `status=` (standart `active`,
+hammasi uchun `all`), `from=` va `to=` (sana, `YYYY-MM-DD`), `usd_rate=` (so'm narxlarini hisoblash uchun kurs).
 
 ## Ishga tushirish
 
-Server ham, yig'ish (build) bosqichi ham kerak emas.
+Yig'ish (build) bosqichi yo'q. Kompyuterda server bilan birga ishga tushirish (Node.js kerak):
 
 ```powershell
-python -m http.server 8770 --directory D:\analog
+npx wrangler dev
 ```
 
-So'ng brauzerda <http://localhost:8770> ni oching — kirish sahifasi chiqadi.
-GitHub Pages'da ham ishlaydi: *Settings → Pages → main / root* (kirish `…/analog/`, bo'limlar `…/analog/mulk/` va `…/analog/texnika/`).
+So'ng brauzerda <http://localhost:8787> ni oching. Mahalliy baza va rasmlar `.wrangler/` papkasida turadi,
+haqiqiy bazaga tegmaydi. Mahalliy yozish kaliti uchun loyiha papkasida `.dev.vars` fayli yarating
+(gitga tushmaydi):
+
+```
+ACCESS_KEY=mahalliy-sinov-kaliti
+```
+
+Joylash: `main` ga birlashtirilganda Cloudflare Workers Builds `npx wrangler deploy` ni o'zi ishga tushiradi;
+har bir PR uchun `npx wrangler preview` alohida ko'rinish havolasini beradi.
 
 > Yangi versiya chiqqanda eski sahifa ko'rinib qolsa: **Ctrl+F5** (keshsiz qayta yuklash).
 
@@ -79,7 +146,7 @@ GitHub Pages'da ham ishlaydi: *Settings → Pages → main / root* (kirish `…/
 | **Analog sahifasi** | Rasmlar galereyasi (kattalashtirish), narx kartasi (USD, so'm, 1 m²), guruh medianasiga nisbatan o'rni (Q1–Q3 shkalasi), barcha xususiyatlar, joylashuv xaritasi, tekshiruv, o'xshash analoglar, fair-valuejs uchun JSON, chop etish |
 | **Qo'shish** | Bo'limlar bo'yicha forma, chapda bo'limlar navigatsiyasi. Toifa plitalari: toifaga qarab kerakli maydonlar chiqadi. Joylashuv (ko'chmas mulk): mo'ljal tanlansa xaritada o'zi belgilanadi, manzil o'zi yoziladi. Marka tanlansa (texnika) modellar ro'yxati chiqadi. Rasmlar: tashlash yoki tanlash, asosiy rasm. Tezkor narx tekshiruvi va to'ldirilganlik ko'rsatkichi |
 | **Import** | Excel'dan nusxa yoki CSV: ustunlar avtomatik taniladi (o'zbek/rus sinonimlari), xatolar qatorma-qator ko'rsatiladi |
-| **Sozlamalar** | Savdolashish %, chetga chiqqan narx chegarasi, eskirish muddati, baholovchi; USD kursi (cbu.uz), zaxira nusxa (rasmlar bilan) va tiklash, bazani tozalash |
+| **Sozlamalar** | Savdolashish %, chetga chiqqan narx chegarasi, eskirish muddati, baholovchi; USD kursi (cbu.uz); umumiy baza: yozish kaliti, yangilash, eski yozuvlarni serverga yuklash; zaxira nusxa (rasmlar bilan) va tiklash, bo'lim bazasini tozalash |
 
 ## O'xshash obyektlar
 
@@ -105,9 +172,11 @@ Shablonni saytdagi *Import → Shablon* tugmasi bilan ham yuklab olish mumkin. `
 
 ## Cheklovlar
 
-- Ma'lumot shu brauzerda saqlanadi: yozuvlar `localStorage`'da, rasmlar `IndexedDB`'da. Jamoa bitta bazada ishlashi
-  uchun keyingi qadam — umumiy server bazasi (masalan, Cloudflare D1, fair-valuejs ishlayotgan joyda).
-  Ungacha *Sozlamalar → JSON zaxira* (rasmlar bilan) va *Zaxiradan tiklash → qo'shish* orqali birlashtiring.
+- Yozish kaliti hamma baholovchiga bitta (shaxsiy login yo'q). Kim nimani o'zgartirgani yozilmaydi — "Baholovchi"
+  maydoni (Sozlamalar) yozuvga qo'yiladi, xolos. Kalit tarqalib ketsa, Cloudflare'da almashtiring.
+- Ikki kishi bitta yozuvni bir vaqtda tahrirlasa, faqat o'zgargan maydonlar yoziladi; bir maydonni ikkalasi o'zgartirsa,
+  keyingisi qoladi.
+- Internetsiz katalogni ko'rish mumkin, lekin yozuv qo'shib yoki o'zgartirib bo'lmaydi.
 - Mo'ljalni xaritada topish va manzilni nuqtadan yozish OpenStreetMap (Nominatim) orqali ishlaydi — internet kerak.
 - Tuman markazlari koordinatalari (`js/centers.js`) taxminiy.
 - `.xlsx` to'g'ridan-to'g'ri o'qilmaydi: CSV qilib saqlang yoki jadvalni nusxa olib qo'ying.
@@ -127,9 +196,9 @@ js/icons.js             — Lucide ikonkalari (fair-valuejs dan, ISC License)
 js/regions.js           — viloyat va tumanlar (fair-valuejs dan)
 js/centers.js           — tuman/shahar markazlari (taxminiy)
 js/landmarks.js         — tumanlarning mo'ljallari (fair-valuejs dan)
-js/store.js             — umumiy yadro: ombor, maydon turlari, hududlar, cbu.uz kursi, CSV/JSON
+js/store.js             — umumiy yadro: server API (AB.Api), ombor va brauzer keshi, maydon turlari, hududlar, cbu.uz kursi, CSV/JSON
 js/calc.js              — statistika, filtr, hudud indeksi, sifat, o'xshash obyektlarni tanlashning umumiy qismi
-js/photos.js            — rasmlar (IndexedDB, brauzerda kichraytiriladi)
+js/photos.js            — rasmlar: brauzerda kichraytirib serverga (R2) yuklash; eski IndexedDB rasmlarini o'qish
 js/location.js          — joylashuv: xarita, mo'ljal ro'yxati, OSM qidiruvi (ko'chmas mulk)
 js/domain-realestate.js — KO'CHMAS MULK: toifalar, maydonlar, o'xshash obyektlar, fair-valuejs eksporti
 js/domain-vehicles.js   — TEXNIKA: toifalar, maydonlar, o'xshash obyektlar, fair-valuejs eksporti
@@ -139,6 +208,9 @@ js/portal.js            — kirish sahifasi: O'zbekiston nuqtali xaritasi (canva
 js/app.js               — bo'lim karkasi (sarlavha, almashtirgich), katalog, analog sahifasi
 js/pages.js             — qo'shish, import, sozlamalar
 data/*.csv              — import shablonlari
+worker/index.js         — server: /api/ (D1 yozuvlar, R2 rasmlar, kalit tekshiruvi, fair-valuejs eksporti)
+worker/domains.js       — serverda saytning o'z fayllarini (store, domen) ishlatish: tozalash va eksport brauzerdagidek
+wrangler.jsonc          — Cloudflare sozlamasi: Worker, D1, R2, preview bazalari
 ```
 
 Yangi toifa yoki maydon qo'shish uchun faqat domen faylini o'zgartirish kifoya: forma, katalog filtri, analog

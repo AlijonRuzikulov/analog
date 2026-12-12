@@ -1,7 +1,8 @@
 /*
- * Analoglar bazasi — umumiy yadro: yordamchilar, hududlar, ombor (localStorage), Markaziy bank kursi,
- * CSV/JSON import-eksport. Ikkala sayt (ko'chmas mulk va texnika) shu fayldan foydalanadi;
+ * Analoglar bazasi — umumiy yadro: yordamchilar, hududlar, ombor (umumiy server bazasi + brauzerdagi nusxasi),
+ * Markaziy bank kursi, CSV/JSON import-eksport. Ikkala sayt (ko'chmas mulk va texnika) shu fayldan foydalanadi;
  * saytga xos maydonlar, toifalar va hisob — domen faylida (js/domain-*.js, AB.D).
+ * Server (worker/index.js) ham shu faylni ishlatadi (AB.Store.clean), shuning uchun yuklanishda brauzer API lariga tegmaydi.
  *
  * Har bir analogning umumiy maydonlari:
  *   id, category, deal, title, region_id, district_id, address, landmark, lat, lng,
@@ -217,32 +218,118 @@
     };
     function defaults() { return Object.assign({}, BASE_SETTINGS, (AB.D && AB.D.settings) || {}); }
 
+    function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (err) { return null; } }
+    function writeJSON(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+    function chunks(list, n) { var out = []; for (var i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
+    /** Bo'laklar ketma-ket yuboriladi (biri tugagach keyingisi); natijalar bitta ro'yxatga. */
+    function series(parts, fn) {
+        var out = [];
+        return parts.reduce(function (p, part) { return p.then(function () { return fn(part).then(function (r) { out = out.concat(r || []); }); }); }, Promise.resolve())
+            .then(function () { return out; });
+    }
+    /** Bir yozuvni ikki marta yuklamaslik uchun belgisi: qo'shilgan vaqti, toifa, narx, viloyat. */
+    function fingerprint(a) { return [a.created_at || '', a.category, Number(a.price) || 0, a.region_id || ''].join('|'); }
+
+    /* ------------------------------------------------------------------ */
+    /* Umumiy baza (Cloudflare Worker, /api) bilan aloqa                    */
+    /* ------------------------------------------------------------------ */
+
+    var Api = AB.Api = {
+        base: '/api',
+        /** Yozish kaliti — shu brauzerda bir marta kiritiladi (Sozlamalar → Umumiy baza), ikkala bo'limga umumiy. */
+        key: function () { try { return localStorage.getItem('qiyos-key') || ''; } catch (err) { return ''; } },
+        setKey: function (k) { try { if (k) localStorage.setItem('qiyos-key', k); else localStorage.removeItem('qiyos-key'); } catch (err) { /* xotira yopiq */ } },
+        /** So'rov → JSON. Xato bo'lsa Error: xabari foydalanuvchiga ko'rsatiladigan matn, status — HTTP kodi. */
+        call: function (method, path, body) {
+            var headers = {}, k = Api.key(), payload;
+            if (k) headers['X-Qiyos-Key'] = k;
+            if (body instanceof Blob) { payload = body; headers['Content-Type'] = body.type; }
+            else if (body !== undefined) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
+            return fetch(Api.base + path, { method: method, headers: headers, body: payload, cache: 'no-store' }).then(function (r) {
+                return r.json().then(null, function () { return {}; }).then(function (j) {
+                    if (r.ok) return j;
+                    var e = new Error(j.error || ('Server xatosi (HTTP ' + r.status + ')'));
+                    e.status = r.status;
+                    throw e;
+                });
+            }, function () { throw new Error('Server bilan aloqa yo\'q — internetni tekshiring.'); });
+        }
+    };
+
+    /*
+     * Yozuvlar umumiy bazada (server). Brauzerda — ularning nusxasi (internet yo'qda ham ko'rinadi) va shu
+     * foydalanuvchining sozlamalari. load/all/get/save sinxron, yozish (add/update/remove) — Promise.
+     */
     var Store = AB.Store = {
         data: null,
         listeners: [],
-        key: function () { return (AB.D && AB.D.storageKey) || 'analog-bank-v1'; },
+        online: null, // oxirgi sinxronlash: true — server javob berdi, false — javob yo'q, null — hali so'ralmagan
+        site: function () { return (AB.D && AB.D.id) || 'realestate'; },
+        key: function () { return 'qiyos-cache-' + Store.site(); },
+        settingsKey: function () { return 'qiyos-settings-' + Store.site(); },
+        /** Umumiy bazagacha yozuvlar faqat shu brauzerda, shu kalitda turardi (Sozlamalar → "Serverga yuklash"). */
+        legacyKey: function () { return (AB.D && AB.D.storageKey) || 'analog-bank-v1'; },
         load: function () {
-            var raw = null;
-            try { raw = JSON.parse(localStorage.getItem(Store.key()) || 'null'); } catch (err) { raw = null; }
-            Store.data = Object.assign({ version: 2, seq: 0, analogs: [], rates: {} }, raw || {});
-            Store.data.settings = Object.assign(defaults(), (raw && raw.settings) || {});
-            // Eski (1-versiya) yozuvlar domen qoidasi bilan yangilanadi.
-            if (AB.D && AB.D.migrate && (!raw || raw.version !== 2)) {
-                Store.data.analogs = Store.data.analogs.map(function (a) { return Object.assign({}, a, Store.clean(AB.D.migrate(a)), { id: a.id, created_at: a.created_at, updated_at: a.updated_at }); });
-                Store.data.version = 2;
-            }
-            // Namuna (sinov) yozuvlari olib tashlangan — eski brauzerda qolganlari o'chiriladi.
-            var had = Store.data.analogs.length;
-            Store.data.analogs = Store.data.analogs.filter(function (a) { return !a.demo; });
-            if (Store.data.analogs.length < had) Store.save();
+            var cache = readJSON(Store.key()) || {}, legacy = readJSON(Store.legacyKey());
+            Store.data = {
+                analogs: Array.isArray(cache.analogs) ? cache.analogs : [],
+                rev: cache.rev || 0,
+                synced_at: cache.synced_at || null,
+                rates: Object.assign({}, legacy && legacy.rates, cache.rates),
+                settings: Object.assign(defaults(), readJSON(Store.settingsKey()) || (legacy && legacy.settings) || {})
+            };
             return Store.data;
         },
+        /** Nusxa va sozlamalarni brauzerga yozadi (serverga emas). */
         save: function () {
-            try { localStorage.setItem(Store.key(), JSON.stringify(Store.data)); }
-            catch (err) { alert('Brauzer xotirasi to\'ldi yoki yopiq: ' + err.message + '\nSozlamalar → Zaxira nusxa orqali ma\'lumotni saqlab oling.'); }
+            var d = Store.data;
+            try {
+                writeJSON(Store.key(), { analogs: d.analogs, rev: d.rev, synced_at: d.synced_at, rates: d.rates });
+                writeJSON(Store.settingsKey(), d.settings);
+            } catch (err) { if (window.console) console.warn('Brauzer nusxasi saqlanmadi: ' + err.message); } // asosiysi serverda
             Store.listeners.forEach(function (fn) { fn(); });
         },
         onChange: function (fn) { Store.listeners.push(fn); },
+        /** Serverdan kelganlarni nusxaga qo'shadi/almashtiradi, o'chirilganlarini olib tashlaydi. */
+        merge: function (rows, gone) {
+            var list = Store.data.analogs, at = {};
+            list.forEach(function (a, i) { at[a.id] = i; });
+            (rows || []).forEach(function (r) { if (at[r.id] !== undefined) list[at[r.id]] = r; else { at[r.id] = list.length; list.push(r); } });
+            if (gone && gone.length) Store.data.analogs = list.filter(function (a) { return gone.indexOf(a.id) < 0; });
+        },
+        /** Serverdan oxirgi sinxronlashdan beri o'zgarganlarni oladi → o'zgarishlar soni. */
+        sync: function () {
+            if (Store.pending) return Store.pending;
+            var n = 0;
+            function page(since) {
+                return Api.call('GET', '/' + Store.site() + '/records?since=' + since).then(function (res) {
+                    if (res.reset) { Store.data.analogs = []; Store.data.rev = 0; n++; return page(0); } // baza almashgan
+                    Store.merge(res.records, res.deleted);
+                    n += res.records.length + res.deleted.length;
+                    Store.data.rev = res.rev;
+                    return res.more ? page(res.rev) : null;
+                });
+            }
+            Store.pending = page(Store.data.rev || 0).then(function () {
+                Store.pending = null; Store.online = true;
+                Store.data.synced_at = new Date().toISOString();
+                Store.save();
+                return n;
+            }, function (err) { Store.pending = null; Store.online = false; throw err; });
+            return Store.pending;
+        },
+        /** Bazada hali yo'qlari (zaxira/eski yozuvlarni qayta yuklamaslik uchun). */
+        fresh: function (recs) {
+            var seen = {};
+            Store.data.analogs.forEach(function (a) { seen[fingerprint(a)] = true; });
+            return recs.filter(function (r) {
+                if (!r.created_at) return true;
+                var f = fingerprint(Object.assign(Store.clean(r), { created_at: r.created_at }));
+                if (seen[f]) return false;
+                seen[f] = true;
+                return true;
+            });
+        },
         settings: function () { return Store.data.settings; },
         setSettings: function (changes) { Object.assign(Store.data.settings, changes); Store.save(); },
         all: function () { return Store.data.analogs; },
@@ -271,26 +358,49 @@
             if (D.normalize) D.normalize(out);
             return out;
         },
-        add: function (rec, opts) {
-            var now = new Date().toISOString();
-            var row = Object.assign(Store.clean(rec), { id: ++Store.data.seq, created_at: rec.created_at || now, updated_at: now });
-            Store.data.analogs.push(row);
-            if (!opts || !opts.noSave) Store.save();
-            return row;
+        /** Yozuvlarni serverga qo'shadi (raqamini server beradi), 50 tadan. opts.progress(done, total). → qo'shilganlar */
+        addMany: function (recs, opts) {
+            opts = opts || {};
+            var done = 0;
+            return series(chunks(recs, 50), function (part) {
+                return Api.call('POST', '/' + Store.site() + '/records', { records: part }).then(function (res) {
+                    Store.merge(res.records);
+                    Store.save();
+                    done += part.length;
+                    if (opts.progress) opts.progress(done, recs.length);
+                    return res.records;
+                });
+            });
         },
+        add: function (rec) { return Store.addMany([rec]).then(function (rows) { return rows[0]; }); },
+        /** Faqat berilgan maydonlar o'zgaradi (boshqa kishi bir vaqtda o'zgartirgan maydonlar saqlanib qoladi). */
         update: function (id, changes) {
-            var a = Store.get(id);
-            if (!a) return null;
-            Object.assign(a, Store.clean(Object.assign({}, a, changes)), { updated_at: new Date().toISOString() });
-            Store.save();
-            return a;
+            return Api.call('PATCH', '/' + Store.site() + '/records/' + Number(id), { changes: changes }).then(function (res) {
+                Store.merge([res.record]);
+                Store.save();
+                return res.record;
+            });
         },
+        /** items: [{ id, changes }] */
+        updateMany: function (items) {
+            return series(chunks(items, 100), function (part) {
+                return Api.call('PATCH', '/' + Store.site() + '/records', { items: part }).then(function (res) {
+                    Store.merge(res.records, res.missing);
+                    Store.save();
+                    return res.records;
+                });
+            });
+        },
+        /** O'chirish (rasmlari ham serverdan o'chadi). */
         remove: function (ids) {
             ids = [].concat(ids).map(Number);
-            var gone = Store.data.analogs.filter(function (a) { return ids.indexOf(a.id) >= 0; });
-            Store.data.analogs = Store.data.analogs.filter(function (a) { return ids.indexOf(a.id) < 0; });
-            Store.save();
-            if (AB.Photos) gone.forEach(function (a) { (a.photos || []).forEach(function (p) { AB.Photos.remove(p); }); });
+            return series(chunks(ids, 100), function (part) {
+                return Api.call('DELETE', '/' + Store.site() + '/records?ids=' + part.join(',')).then(function (res) {
+                    Store.merge([], part);
+                    Store.save();
+                    return res.deleted;
+                });
+            });
         },
         exportJSON: function (withPhotos) {
             var base = { app: 'analog-bank', site: AB.D ? AB.D.id : null, version: 2, exported_at: new Date().toISOString(), analogs: Store.data.analogs, settings: Store.data.settings, rates: Store.data.rates };
@@ -299,17 +409,46 @@
             Store.data.analogs.forEach(function (a) { (a.photos || []).forEach(function (p) { ids.push(p); }); });
             return AB.Photos.many(ids).then(function (map) { base.photos = map; return JSON.stringify(base); });
         },
-        restoreJSON: function (obj, mode) {
-            if (!obj || !Array.isArray(obj.analogs)) throw new Error('Fayl bu bazaning zaxira nusxasi emas.');
-            if (obj.site && AB.D && obj.site !== AB.D.id) throw new Error('Bu zaxira boshqa saytniki (' + obj.site + ').');
-            if (mode === 'replace') { Store.data.analogs = []; Store.data.seq = 0; }
-            var added = 0;
-            obj.analogs.filter(function (a) { return !a.demo; }).forEach(function (a) { Store.add(AB.D && AB.D.migrate && obj.version !== 2 ? AB.D.migrate(a) : a, { noSave: true }); added++; });
+        /** Zaxira fayldagi yozuvlar (rasmlari bilan) serverga qo'shiladi; bazada borlari takrorlanmaydi. → { added, skipped } */
+        restoreJSON: function (obj, progress) {
+            if (!obj || !Array.isArray(obj.analogs)) return Promise.reject(new Error('Fayl bu bazaning zaxira nusxasi emas.'));
+            if (obj.site && AB.D && obj.site !== AB.D.id) return Promise.reject(new Error('Bu zaxira boshqa bo\'limniki (' + obj.site + ').'));
+            var recs = obj.analogs.filter(function (a) { return !a.demo; }).map(function (a) { return AB.D && AB.D.migrate && obj.version !== 2 ? AB.D.migrate(a) : a; });
             if (obj.rates) Object.assign(Store.data.rates, obj.rates);
-            if (mode === 'replace' && obj.settings) Store.data.settings = Object.assign(defaults(), obj.settings);
-            if (obj.photos && AB.Photos) Object.keys(obj.photos).forEach(function (id) { AB.Photos.putRaw(id, obj.photos[id]); });
-            Store.save();
-            return added;
+            return Store.sync().then(function () {
+                var todo = Store.fresh(recs), photos = {};
+                todo.forEach(function (a) { (a.photos || []).forEach(function (p) { if (obj.photos && obj.photos[p]) photos[p] = obj.photos[p]; }); });
+                return (AB.Photos ? AB.Photos.pushMany(photos) : Promise.resolve())
+                    .then(function () { return Store.addMany(todo, { progress: progress }); })
+                    .then(function (rows) { return { added: rows.length, skipped: recs.length - todo.length }; });
+            });
+        },
+        /** Umumiy bazagacha shu brauzerda kiritilgan va hali serverga yuklanmagan yozuvlar. */
+        local: function () {
+            var raw = readJSON(Store.legacyKey());
+            return raw && Array.isArray(raw.analogs) ? raw.analogs.filter(function (a) { return !a.demo && !a.uploaded_at; }) : [];
+        },
+        /** Shu brauzerdagi eski yozuvlarni (rasmlari bilan) serverga yuklaydi, 25 tadan; yuklanganlari belgilanadi. → { added, total } */
+        uploadLocal: function (progress) {
+            var raw = readJSON(Store.legacyKey()) || { analogs: [] }, done = 0;
+            var todo = raw.analogs.filter(function (a) { return !a.demo && !a.uploaded_at; });
+            var migrate = function (a) { return AB.D && AB.D.migrate && raw.version !== 2 ? AB.D.migrate(a) : a; };
+            return Store.sync().then(function () {
+                return series(chunks(todo, 25), function (part) {
+                    var fresh = Store.fresh(part.map(migrate)), photos = [];
+                    fresh.forEach(function (a) { (a.photos || []).forEach(function (p) { photos.push(p); }); });
+                    return (AB.Photos ? AB.Photos.pushLocal(photos) : Promise.resolve())
+                        .then(function () { return fresh.length ? Store.addMany(fresh) : []; })
+                        .then(function (rows) {
+                            var at = new Date().toISOString();
+                            part.forEach(function (a) { a.uploaded_at = at; });
+                            try { writeJSON(Store.legacyKey(), raw); } catch (err) { /* qayta urinishda baribir takrorlanmaydi */ }
+                            done += part.length;
+                            if (progress) progress(done, todo.length);
+                            return rows;
+                        });
+                });
+            }).then(function (rows) { return { added: rows.length, total: todo.length }; });
         }
     };
 
@@ -347,7 +486,8 @@
         fetch: function (day) {
             day = day || U.today();
             if (Store.data.rates[day]) return Promise.resolve(Store.data.rates[day]);
-            return fetch('https://cbu.uz/uz/arkhiv-kursov-valyut/json/USD/' + day + '/', { cache: 'no-store' })
+            var ctl = window.AbortController ? new AbortController() : null, timer = ctl && setTimeout(function () { ctl.abort(); }, 8000);
+            return fetch('https://cbu.uz/uz/arkhiv-kursov-valyut/json/USD/' + day + '/', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
                 .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                 .then(function (list) {
                     var row = (list || []).filter(function (x) { return x.Ccy === 'USD'; })[0];
@@ -355,7 +495,8 @@
                     if (rate > 0) Store.data.rates[day] = rate;
                     return rate > 0 ? rate : null;
                 })
-                .catch(function () { return null; });
+                .catch(function () { return null; })
+                .then(function (rate) { clearTimeout(timer); return rate; });
         },
         refresh: function () {
             return AB.Rates.fetch(U.today()).then(function (rate) {
@@ -363,7 +504,7 @@
                 return rate;
             });
         },
-        /** Kursi yo'q yozuvlarga e'lon sanasidagi kursni yozadi (bir vaqtda 4 tadan). */
+        /** Kursi yo'q yozuvlarga e'lon sanasidagi kursni yozadi (bir vaqtda 4 tadan) → kurs yozilganlar. Serverga yubormaydi. */
         fill: function (rows, onProgress) {
             var need = rows.filter(function (a) { return !(Number(a.usd_rate) > 0); });
             var days = {};
@@ -375,8 +516,8 @@
                 return AB.Rates.fetch(d).then(function () { done++; if (onProgress) onProgress(done, list.length); return worker(); });
             }
             return Promise.all([worker(), worker(), worker(), worker()]).then(function () {
-                var filled = 0;
-                need.forEach(function (a) { var r = Store.data.rates[a.listed_at || U.today()]; if (r) { a.usd_rate = r; filled++; } });
+                var filled = [];
+                need.forEach(function (a) { var r = Store.data.rates[a.listed_at || U.today()]; if (r) { a.usd_rate = r; filled.push(a); } });
                 Store.save();
                 return filled;
             });

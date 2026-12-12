@@ -17,14 +17,33 @@
         { id: 're', D: DOM.realestate, href: 'mulk/', title: 'Ko\'chmas mulk', icon: 'building', rgb: [52, 211, 153] },
         { id: 'tx', D: DOM.vehicles, href: 'texnika/', title: 'Mashina va texnika', icon: 'car-front', rgb: [169, 155, 255] }
     ];
-    // Har bo'lim: yozuvlar soni va tumanlar bo'yicha soni
-    SEC.forEach(function (sec) {
-        AB.D = sec.D;
-        AB.Store.load();
-        var all = AB.Store.all(), by = {};
-        all.forEach(function (r) { if (r.district_id) by[r.district_id] = (by[r.district_id] || 0) + 1; });
-        sec.count = all.length; sec.by = by;
-    });
+    // Har bo'lim: yozuvlar soni va tumanlar bo'yicha soni. Avval oxirgi ma'lum qiymat (brauzerda),
+    // so'ng umumiy bazadan (/api/summary) — farq qilsa sonlar va xarita yangilanadi.
+    function counts(sum) {
+        SEC.forEach(function (sec) {
+            var s = sum && sum[sec.D.id];
+            if (s) { sec.count = s.count; sec.by = s.by; return; }
+            AB.D = sec.D;
+            AB.Store.load();
+            var all = AB.Store.all(), by = {};
+            all.forEach(function (r) { if (r.district_id) by[r.district_id] = (by[r.district_id] || 0) + 1; });
+            sec.count = all.length; sec.by = by;
+        });
+        return JSON.stringify(SEC.map(function (s) { return [s.count, s.by]; }));
+    }
+    var SUMMARY = 'qiyos-summary', shown;
+    try { shown = counts(JSON.parse(localStorage.getItem(SUMMARY) || 'null')); } catch (e) { shown = counts(null); }
+    function refresh() {
+        fetch(AB.Api.base + '/summary', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (sum) {
+            if (!sum) return;
+            try { localStorage.setItem(SUMMARY, JSON.stringify(sum)); } catch (e) { /* */ }
+            var now = counts(sum);
+            if (now === shown) return;
+            shown = now;
+            document.querySelectorAll('.hdoor').forEach(function (el, i) { el.querySelector('.hdoor-main small').textContent = SEC[i].count ? F.n(SEC[i].count) + ' ta yozuv' : 'Hali yozuv yo\'q'; });
+            if (AB.terrainRefresh) AB.terrainRefresh();
+        }).catch(function () { /* internet yo'q — oxirgi ma'lum sonlar qoladi */ });
+    }
 
     // shortcut: soddalashtirilgan chegara (~60 nuqta, ±15 km) va So'x anklavi; aniqroq kerak bo'lsa GeoJSON bilan almashtiring
     var BORDER = [
@@ -54,7 +73,7 @@
                     '<div class="hdoor-acts"><a href="' + s.href + '#/qoshish">' + icon('plus', 16) + 'Qo\'shish</a><a href="' + s.href + '#/import">' + icon('upload', 16) + 'Excel dan yuklash</a></div></div>';
             }).join('') + '</div></div></div>' +
             '<div class="hero-space" aria-hidden="true"></div>' +
-            '<p class="wrap hero-note" data-rv style="--d:.12s">Ma\'lumot shu brauzerda saqlanadi. Zaxira nusxani har bo\'limning Sozlamalar sahifasida oling.</p>' +
+            '<p class="wrap hero-note" data-rv style="--d:.12s">Yozuvlar umumiy bazada: bir kompyuterda qo\'shilgani hammaga ko\'rinadi. Qo\'shish uchun kalit — har bo\'limning Sozlamalar sahifasida.</p>' +
             '</section></main>';
     }
 
@@ -114,7 +133,8 @@
             .map(function (c) { return Object.assign(at(c[2], c[1]), { name: c[0] }); });
         var near = function (c) { var best = null, bd = 1e12; DS.forEach(function (p, i) { var dd = (p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z); if (dd < bd) { bd = dd; best = i; } }); return best; };
 
-        var sets = SEC.map(function (sec) {
+        // Har bo'lim uchun cho'qqilar; umumiy bazadan yangi sonlar kelsa qayta hisoblanadi (AB.terrainRefresh).
+        var build = function () { return SEC.map(function (sec) {
             var w = DS.map(function (p) { return Math.sqrt(sec.by[p.id] || 0); });
             var raw = P.map(function (p) { var s = 0; for (var k = 0; k < p.nb.length; k += 2) s += w[p.nb[k]] * p.nb[k + 1]; return s; });
             var mx = Math.max.apply(null, raw), h = new Float32Array(N);
@@ -128,7 +148,9 @@
             // Yozuv yo'q bo'lsa nur katta shaharlarni ko'rsatadi
             var tour = top.length ? top : CITIES.map(function (c) { var i = near(c); return { p: DS[i], i: i, n: 0, h: 0, sec: sec }; });
             return { sec: sec, h: h, top: top, tour: tour, rgb: sec.rgb };
-        });
+        }); };
+        var sets = build();
+        AB.terrainRefresh = function () { sets = build(); hl = null; cyc = -1; kick(); };
 
         var W, H, dpr, cx, cy, s0, FL, DC = 2600, HMAX = 250, mobile = false, copyR = 0, topT = 84, footT = 0;
         var PIT = .98, yaw = -.1, pitch = PIT, yawT = -.1, pitchT = PIT, cyw, syw, cp, sp;
@@ -318,6 +340,7 @@
     document.body.classList.add('site', 'site-portal');
     document.getElementById('app').innerHTML = page();
     terrain();
+    refresh();
     if (!calm) requestAnimationFrame(function () { document.querySelectorAll('[data-rv]').forEach(function (n) { n.classList.add('is-in'); }); });
     else document.querySelectorAll('[data-rv]').forEach(function (n) { n.classList.add('is-in'); });
 })();

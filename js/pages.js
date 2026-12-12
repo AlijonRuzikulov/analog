@@ -86,11 +86,7 @@
         var st = AB.Store.settings();
         var id = args[0] ? Number(args[0]) : null;
         var a = id ? AB.Store.get(id) : null;
-        if (id && !a) {
-            AB.view({ title: 'Topilmadi' });
-            main.innerHTML = X.head({ crumbs: [['Katalog', '#/katalog']], title: 'Yozuv topilmadi' }) + '<div class="wrap section">' + X.empty({ icon: 'circle-help', title: 'Yozuv #' + id + ' topilmadi', slot: '<a class="btn" href="#/katalog">Katalogga qaytish</a>' }) + '</div>';
-            return;
-        }
+        if (id && !a) { AB.missing(main, id); return; }
         var last = state.lastForm || {};
         var v = a ? Object.assign({}, a) : Object.assign({ category: D.categories[0].id, deal: 'offer', currency: 'USD' }, last, query.cat ? { category: query.cat } : {});
         var photos = (v.photos || []).slice(), removed = [];
@@ -117,7 +113,7 @@
             fld('usd_rate', 'USD kursi', X.input('usd_rate', v.usd_rate, 'inputmode="decimal" placeholder="avtomatik"'), 3, 'Bo\'sh: sana bo\'yicha cbu.uz dan');
         D.fields.forEach(function (f) { secHtml[f.sec] = (secHtml[f.sec] || '') + fieldHtml(f, v[f.key], v.category, v); });
         secHtml.photos = '<div class="field span-12"><label class="dropzone" id="dropzone"><input type="file" accept="image/*" multiple hidden data-files>' + icon('images', 30) +
-            '<b>Rasmlarni shu yerga tashlang yoki tanlang</b><span>JPG, PNG, WebP · 12 tagacha · brauzerning o\'zida kichraytiriladi</span></label><div class="photo-grid" id="photo-grid"></div></div>';
+            '<b>Rasmlarni shu yerga tashlang yoki tanlang</b><span>JPG, PNG, WebP · 12 tagacha · kichraytirib umumiy bazaga yuklanadi</span></label><div class="photo-grid" id="photo-grid"></div></div>';
 
         var h = X.head({ crumbs: [['Katalog', '#/katalog']].concat(a ? [['#' + a.id, '#/analog/' + a.id], ['Tahrirlash']] : [['Yangi yozuv']]),
             title: a ? 'Yozuv #' + a.id + ' — tahrirlash' : 'Yangi yozuv', icon: a ? 'square-pen' : 'plus',
@@ -239,17 +235,33 @@
                 return;
             }
             box.innerHTML = '';
-            var saved = a ? AB.Store.update(a.id, d) : AB.Store.add(d);
-            removed.forEach(function (p) { if (photos.indexOf(p) < 0) AB.Photos.remove(p); });
-            state.lastForm = { category: d.category, deal: d.deal, region_id: d.region_id, district_id: d.district_id, currency: d.currency, listed_at: d.listed_at };
-            if (!(Number(saved.usd_rate) > 0)) AB.Rates.fetch(saved.listed_at || U.today()).then(function (rate) { if (rate) { saved.usd_rate = rate; AB.Store.save(); } });
-            AB.toast(a ? 'O\'zgarishlar saqlandi' : 'Yozuv #' + saved.id + ' qo\'shildi');
-            AB.go(go === 'again' ? '#/qoshish?cat=' + d.category : '#/analog/' + saved.id);
+            var buttons = form.querySelectorAll('.form-bar button');
+            buttons.forEach(function (b) { b.disabled = true; });
+            // Kursi kiritilmagan bo'lsa — e'lon sanasidagi Markaziy bank kursi bilan birga saqlanadi.
+            (U.num(d.usd_rate) > 0 ? Promise.resolve(null) : AB.Rates.fetch(d.listed_at || U.today())).then(function (rate) {
+                if (rate) d.usd_rate = rate;
+                if (!a) return AB.Store.add(d);
+                // Faqat o'zgargan maydonlar yuboriladi: shu orada boshqa kishi o'zgartirgan maydonlar ustiga yozilmaydi.
+                var before = AB.Store.clean(a), after = AB.Store.clean(d), changes = {};
+                Object.keys(after).forEach(function (k) { if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) changes[k] = after[k]; });
+                return Object.keys(changes).length ? AB.Store.update(a.id, changes) : a;
+            }).then(function (saved) {
+                removed.forEach(function (p) { if (photos.indexOf(p) < 0) AB.Photos.remove(p); });
+                state.lastForm = { category: d.category, deal: d.deal, region_id: d.region_id, district_id: d.district_id, currency: d.currency, listed_at: d.listed_at };
+                AB.toast(a ? 'O\'zgarishlar saqlandi' : 'Yozuv #' + saved.id + ' qo\'shildi');
+                AB.go(go === 'again' ? '#/qoshish?cat=' + d.category : '#/analog/' + saved.id);
+            }, function (err) {
+                buttons.forEach(function (b) { b.disabled = false; });
+                box.innerHTML = X.alert('danger', '<b>Saqlanmadi:</b> ' + esc(err.message) + (err.status === 401 ? ' <a href="#/sozlamalar">Sozlamalar</a>' : ''));
+                box.scrollIntoView({ block: 'center' });
+            });
         });
         var del = form.querySelector('[data-delete]');
         if (del) del.addEventListener('click', function () {
-            if (!confirm('Yozuv #' + a.id + ' butunlay o\'chiriladi. Davom etasizmi?')) return;
-            AB.Store.remove(a.id); AB.toast('Yozuv #' + a.id + ' o\'chirildi'); AB.go(AB.href('katalog', { cat: a.category }));
+            if (!confirm('Yozuv #' + a.id + ' umumiy bazadan butunlay o\'chiriladi. Davom etasizmi?')) return;
+            del.disabled = true;
+            AB.Store.remove(a.id).then(function () { AB.toast('Yozuv #' + a.id + ' o\'chirildi'); AB.go(AB.href('katalog', { cat: a.category })); },
+                function (err) { del.disabled = false; AB.fail(err); });
         });
     };
 
@@ -333,16 +345,23 @@
                         '<td>' + esc(r.rec.category ? D.category(r.rec.category).short : '—') + '</td><td>' + esc(D.title(x)) + '</td><td>' + esc(x.district_id ? Geo.districtName(x.district_id) : (x.region_id ? Geo.regionName(x.region_id) : '—')) + '</td>' +
                         '<td class="t-num">' + F.price(x) + '</td><td class="t-num">' + F.date(x.listed_at) + '</td><td><span class="cell-sub">' + esc(r.errors.concat(r.warnings).join('; ')) + '</span></td></tr>';
                 }).join('') + '</tbody></table></div>' + (res.rows.length > 300 ? '<p class="empty-note">Birinchi 300 qator ko\'rsatildi (jami ' + res.rows.length + ').</p>' : ''));
+            // Har qatorga o'z vaqt belgisi: yuklash yarmida uzilsa, qayta bosilganda yuklanganlari takrorlanmaydi.
+            var t0 = Date.now(), recs = ok.map(function (r, i) { return Object.assign({}, r.rec, { created_at: new Date(t0 + i).toISOString() }); });
             var btn = box.querySelector('[data-do-import]');
             btn.addEventListener('click', function () {
                 btn.disabled = true;
-                var added = ok.map(function (r) { return AB.Store.add(r.rec, { noSave: true }); });
-                AB.Store.save();
                 btn.textContent = 'Kurslar olinmoqda…';
-                AB.Rates.fill(added, function (d, n) { btn.textContent = 'Kurslar olinmoqda: ' + d + ' / ' + n; }).then(function (filled) {
-                    imp.text = ''; imp.preview = null;
-                    AB.toast(added.length + ' ta yozuv import qilindi' + (filled ? ', ' + filled + ' tasiga sana bo\'yicha kurs yozildi' : ''));
-                    AB.go('#/katalog?sort=new');
+                AB.Rates.fill(recs, function (d, n) { btn.textContent = 'Kurslar olinmoqda: ' + d + ' / ' + n; }).then(function (filled) {
+                    btn.textContent = 'Serverga yuklanmoqda…';
+                    return AB.Store.addMany(AB.Store.fresh(recs), { progress: function (d, n) { btn.textContent = 'Serverga yuklanmoqda: ' + d + ' / ' + n; } }).then(function (added) {
+                        imp.text = ''; imp.preview = null;
+                        AB.toast(added.length + ' ta yozuv import qilindi' + (filled.length ? ', ' + filled.length + ' tasiga sana bo\'yicha kurs yozildi' : ''));
+                        AB.go('#/katalog?sort=new');
+                    });
+                }).then(null, function (err) {
+                    btn.disabled = false;
+                    btn.innerHTML = icon('upload', 16) + ' Qayta urinish';
+                    AB.fail(err);
                 });
             });
         }
@@ -354,10 +373,12 @@
 
     pages.sozlamalar = function (main) {
         AB.view({ title: 'Sozlamalar', nav: '' });
-        var st = AB.Store.settings(), all = AB.Store.all();
+        var st = AB.Store.settings(), all = AB.Store.all(), local = AB.Store.local(), synced = AB.Store.data.synced_at;
         var noRate = all.filter(function (a) { return !(Number(a.usd_rate) > 0); }).length;
         var numF = function (k, label, unit, span, hint) { var i = X.input(k, st[k], 'inputmode="decimal"'); return fld(k, label, unit ? suffix(i, unit) : i, span || 6, hint); };
-        var h = X.head({ art: AB.Art.of(D.id === 'vehicles' ? { category: 'machinery' } : { category: 'house', floors_total: 2 }), crumbs: [['Sozlamalar']], title: 'Sozlamalar', icon: 'settings', sub: 'Hisob parametrlari, kurs, zaxira nusxa' });
+        var status = AB.Store.online === false ? X.alert('warning', 'Server bilan aloqa yo\'q — ' + (synced ? 'oxirgi nusxa ko\'rsatilmoqda (' + F.date(synced) + ').' : 'internetni tekshiring.'))
+            : '<p class="muted">' + (synced ? 'Bazada <b>' + F.n(all.length) + '</b> ta yozuv · yangilangan ' + esc(new Date(synced).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit' })) : 'Server bilan bog\'lanilmoqda…') + '</p>';
+        var h = X.head({ art: AB.Art.of(D.id === 'vehicles' ? { category: 'machinery' } : { category: 'house', floors_total: 2 }), crumbs: [['Sozlamalar']], title: 'Sozlamalar', icon: 'settings', sub: 'Hisob parametrlari, kurs, umumiy baza, zaxira nusxa' });
         h += '<div class="wrap section-tight"><div class="grid grid-2"><form class="card" id="set-form" novalidate>' +
             '<header class="card-head"><div><h2 class="card-title">' + icon('sliders-horizontal', 18) + 'Parametrlar</h2><p class="card-sub">Narx belgilari va yangi yozuv uchun standart qiymatlar.</p></div></header>' +
             '<div class="card-body"><div class="form-grid">' +
@@ -366,14 +387,22 @@
             fld('author', 'Baholovchi (standart)', X.input('author', st.author, 'maxlength="100"'), 6) +
             '</div></div><div class="form-actions"><button class="btn btn-primary" type="submit">' + icon('check', 16) + ' Saqlash</button></div></form>' +
             '<div class="stack">' +
+            X.card({ title: 'Umumiy baza', icon: 'server', sub: 'Yozuvlar serverda: bir kompyuterda qo\'shilgani hammaga ko\'rinadi. Ko\'rish ochiq, qo\'shish va o\'zgartirish — kalit bilan.' },
+                status +
+                '<div class="form-grid" style="margin-top:12px">' + X.field({ id: 's-key', label: 'Yozish kaliti', span: 8, hint: 'Shu brauzerda saqlanadi, ikkala bo\'limga ham. Kalitni administrator beradi.',
+                    control: '<input class="input" id="s-key" type="password" autocomplete="off" spellcheck="false" value="' + esc(AB.Api.key()) + '">' }) +
+                '<div class="field span-4" style="justify-content:flex-start;padding-top:22px"><button class="btn" type="button" data-key-save>' + icon('key-round', 16) + ' Saqlash</button></div></div>' +
+                '<div class="row-flex" style="margin-top:14px"><button class="btn" type="button" data-sync>' + icon('refresh-cw', 16) + ' Serverdan yangilash</button></div>' +
+                (local.length ? '<div style="margin-top:16px">' + X.alert('warning', 'Bu brauzerda umumiy bazagacha kiritilgan <b>' + F.n(local.length) + ' ta</b> yozuv bor — ular hali serverga yuklanmagan va boshqalarga ko\'rinmaydi.') +
+                    '<button class="btn btn-primary" type="button" data-upload-local style="margin-top:10px">' + icon('upload', 16) + ' ' + F.n(local.length) + ' ta yozuvni serverga yuklash (rasmlari bilan)</button></div>' : '')) +
             X.card({ title: 'USD kursi', icon: 'banknote', sub: 'Markaziy bank (cbu.uz). Kursi yo\'q yozuvlar joriy kurs bilan hisoblanadi.' },
                 '<div class="form-grid">' + X.field({ id: 's-rate', label: 'Joriy kurs, so\'m', span: 6, control: '<input class="input" id="s-rate" data-rate value="' + esc(st.usd_rate || '') + '" inputmode="decimal">', hint: st.usd_rate_day ? 'cbu.uz, ' + F.date(st.usd_rate_day) : 'qo\'lda kiritilgan yoki yo\'q' }) +
                 '<div class="field span-6" style="justify-content:flex-start;padding-top:22px"><div class="row-flex"><button class="btn" type="button" data-rate-save>Saqlash</button><button class="btn" type="button" data-rate-refresh>' + icon('refresh-cw', 16) + ' cbu.uz</button></div></div></div>' +
                 (noRate ? '<div class="row-flex" style="margin-top:14px"><button class="btn" type="button" data-rate-fill>' + icon('calendar', 16) + ' ' + noRate + ' ta yozuvga sanasidagi kursni yozish</button></div>' : '')) +
-            X.card({ title: 'Zaxira nusxa', icon: 'database', sub: 'Ma\'lumot faqat shu brauzerda saqlanadi — muntazam nusxa oling (rasmlar bilan).' },
+            X.card({ title: 'Zaxira nusxa', icon: 'database', sub: 'Bazadagi barcha yozuvlar rasmlari bilan bitta JSON faylga. Tiklashda fayldagi yozuvlar umumiy bazaga qo\'shiladi (bazada borlari takrorlanmaydi).' },
                 '<div class="row-flex"><button class="btn" type="button" data-json>' + icon('download', 16) + ' JSON zaxira</button><button class="btn" type="button" data-csv-all>' + icon('file-spreadsheet', 16) + ' Hammasi Excel (CSV)</button>' +
-                '<label class="btn">' + icon('upload', 16) + ' Zaxiradan tiklash<input type="file" accept=".json,application/json" data-restore hidden></label></div>') +
-            X.card({ title: 'Bazani tozalash', icon: 'triangle-alert', sub: 'Barcha yozuvlar o\'chiriladi. Avval zaxira oling.' }, '<button class="btn btn-danger" type="button" data-wipe>' + icon('trash-2', 16) + ' Hammasini o\'chirish</button>') +
+                '<label class="btn" data-restore-label>' + icon('upload', 16) + ' <span>Zaxiradan tiklash</span><input type="file" accept=".json,application/json" data-restore hidden></label></div>') +
+            X.card({ title: 'Bazani tozalash', icon: 'triangle-alert', sub: 'Umumiy bazadagi shu bo\'limning barcha yozuvlari hamma uchun o\'chiriladi. Avval zaxira oling.' }, '<button class="btn btn-danger" type="button" data-wipe>' + icon('trash-2', 16) + ' Hammasini o\'chirish</button>') +
             '</div></div></div>';
         main.innerHTML = h;
 
@@ -394,26 +423,49 @@
         var fill = main.querySelector('[data-rate-fill]');
         if (fill) fill.addEventListener('click', function () {
             fill.disabled = true;
-            AB.Rates.fill(AB.Store.all(), function (d, n) { fill.textContent = 'Olinmoqda: ' + d + ' / ' + n; }).then(function (n) { AB.toast(n + ' ta yozuvga kurs yozildi'); AB.rerender(); });
+            var rows = AB.Store.all().map(function (a) { return { id: a.id, listed_at: a.listed_at, usd_rate: a.usd_rate }; });
+            AB.Rates.fill(rows, function (d, n) { fill.textContent = 'Olinmoqda: ' + d + ' / ' + n; }).then(function (filled) {
+                fill.textContent = 'Serverga yozilmoqda…';
+                return AB.Store.updateMany(filled.map(function (a) { return { id: a.id, changes: { usd_rate: a.usd_rate } }; })).then(function () { AB.toast(filled.length + ' ta yozuvga kurs yozildi'); });
+            }).then(null, AB.fail).then(function () { AB.rerender(); });
+        });
+        main.querySelector('[data-key-save]').addEventListener('click', function () {
+            var k = main.querySelector('#s-key').value.trim();
+            AB.Api.setKey(k);
+            if (!k) { AB.toast('Kalit olib tashlandi'); return; }
+            AB.Api.call('GET', '/auth').then(function () { AB.toast('Kalit to\'g\'ri — yozuv qo\'shish mumkin'); }, AB.fail);
+        });
+        main.querySelector('[data-sync]').addEventListener('click', function (e) {
+            e.currentTarget.disabled = true;
+            AB.Store.sync().then(function (n) { AB.toast(n ? n + ' ta o\'zgarish olindi' : 'Yangi o\'zgarish yo\'q'); }, AB.fail).then(function () { AB.rerender(); });
+        });
+        var up = main.querySelector('[data-upload-local]');
+        if (up) up.addEventListener('click', function () {
+            up.disabled = true;
+            up.textContent = 'Yuklanmoqda…';
+            AB.Store.uploadLocal(function (d, n) { up.textContent = 'Yuklanmoqda: ' + d + ' / ' + n; }).then(function (r) {
+                AB.toast(r.added + ' ta yozuv serverga yuklandi' + (r.total > r.added ? ' (' + (r.total - r.added) + ' tasi bazada bor edi)' : ''));
+            }, AB.fail).then(function () { AB.rerender(); });
         });
         main.querySelector('[data-json]').addEventListener('click', function () { AB.Store.exportJSON(true).then(function (t) { AB.download(D.id + '-zaxira-' + U.today() + '.json', t, 'application/json'); }); });
         main.querySelector('[data-restore]').addEventListener('change', function (e) {
-            var file = e.target.files[0]; if (!file) return;
+            var file = e.target.files[0], label = main.querySelector('[data-restore-label] span');
+            if (!file) return;
             var r = new FileReader();
             r.onload = function () {
-                try {
-                    var obj = JSON.parse(String(r.result));
-                    var replace = confirm('Bazani zaxiradagi bilan ALMASHTIRISHmi?\nOK — almashtirish (hozirgilar o\'chadi), Bekor — qo\'shib qo\'yish.');
-                    var n = AB.Store.restoreJSON(obj, replace ? 'replace' : 'merge');
-                    AB.toast(n + ' ta yozuv tiklandi'); AB.rerender();
-                } catch (err) { AB.toast(err.message, 'error'); }
+                var obj;
+                try { obj = JSON.parse(String(r.result)); } catch (err) { AB.toast('Fayl JSON emas', 'error'); return; }
+                label.textContent = 'Tiklanmoqda…';
+                AB.Store.restoreJSON(obj, function (d, n) { label.textContent = 'Tiklanmoqda: ' + d + ' / ' + n; }).then(function (res) {
+                    AB.toast(res.added + ' ta yozuv tiklandi' + (res.skipped ? ', ' + res.skipped + ' tasi bazada bor edi' : ''));
+                }, AB.fail).then(function () { AB.rerender(); });
             };
             r.readAsText(file, 'utf-8');
         });
         main.querySelector('[data-wipe]').addEventListener('click', function () {
-            if (!confirm('Barcha ' + AB.Store.all().length + ' ta yozuv butunlay o\'chiriladi. Zaxira nusxangiz bormi?')) return;
+            if (!confirm('Umumiy bazadagi barcha ' + AB.Store.all().length + ' ta yozuv HAMMA UCHUN butunlay o\'chiriladi. Zaxira nusxangiz bormi?')) return;
             if (!confirm('Rostdan ham hammasini o\'chirasizmi? Qaytarib bo\'lmaydi.')) return;
-            AB.Store.remove(AB.Store.all().map(function (a) { return a.id; })); AB.toast('Baza tozalandi'); AB.rerender();
+            AB.Store.remove(AB.Store.all().map(function (a) { return a.id; })).then(function () { AB.toast('Baza tozalandi'); }, AB.fail).then(function () { AB.rerender(); });
         });
     };
 })();

@@ -1,8 +1,24 @@
-// Cloudflare Workers: sayt faqat statik fayllardan iborat (server kodi yo'q).
-// "previews" bloki PR sinov nusxalari (npx wrangler preview) uchun kerak.
+// Cloudflare Workers: statik sayt + umumiy baza API (worker/index.js faqat /api/* ga javob beradi).
+// Yozuvlar — D1 (DB), rasmlar — R2 (PHOTOS). Yozish kaliti — secret ACCESS_KEY (README → "Umumiy baza").
+// "previews" bloki PR sinov nusxalari (npx wrangler preview) uchun: ular alohida (sinov) baza va rasm omboriga yozadi.
 {
   "name": "analog",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-03",
-  "assets": { "directory": "." },
-  "previews": {}
+  "assets": { "directory": ".", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "analog-db", "database_id": "89f64099-7aac-47ba-93c6-6748917461a5" }
+  ],
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "analog-photos" }
+  ],
+  "observability": { "enabled": true },
+  "previews": {
+    "d1_databases": [
+      { "binding": "DB", "database_name": "analog-db-preview", "database_id": "bbbac11c-c327-4e77-b514-15812b2b1a8d" }
+    ],
+    "r2_buckets": [
+      { "binding": "PHOTOS", "bucket_name": "analog-photos-preview" }
+    ]
+  }
 }
