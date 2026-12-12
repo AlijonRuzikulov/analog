@@ -7,3 +7,6 @@ node_modules
 .assetsignore
 wrangler.jsonc
 README.md
+worker
+.dev.vars*
+.env*

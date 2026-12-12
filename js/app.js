@@ -19,6 +19,8 @@
         setTimeout(function () { t.classList.add('is-hidden'); }, 3200);
         setTimeout(function () { t.remove(); }, 3600);
     };
+    /** Server so'rovi bajarilmadi: xabarni ko'rsatadi. */
+    AB.fail = function (err) { AB.toast(err.message, 'error'); };
     AB.copy = function (text, ok) {
         (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { AB.toast(ok || 'Nusxalandi'); }, function () { AB.toast('Nusxalab bo\'lmadi', 'error'); });
     };
@@ -206,7 +208,7 @@
         return '<footer class="site-footer"><div class="wrap footer-row"><span class="brand">' + AB.wordmark(22) + '</span><span>© ' + new Date().getFullYear() + ' Qiyos · ' + esc(D.tagline) + '</span>' +
             '<span class="grow"></span><a href="' + esc(D.other.href) + '#/katalog">' + esc(D.other.label) + ' ' + icon('arrow-right', 14) + '</a>' +
             '<a href="https://fair-valuejs.greenleaftr.workers.dev/" target="_blank" rel="noopener">Fair Value ' + icon('arrow-up-right', 14) + '</a>' +
-            '<span class="muted-light">Kurs: cbu.uz · Xarita: © OpenStreetMap · Ma\'lumot shu brauzerda saqlanadi</span></div></footer>';
+            '<span class="muted-light">Kurs: cbu.uz · Xarita: © OpenStreetMap · Yozuvlar umumiy bazada</span></div></footer>';
     }
     function markNav(key) {
         document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('is-active', a.dataset.nav === key); });
@@ -239,6 +241,31 @@
         if (path !== lastPath) window.scrollTo(0, 0);
         lastPath = path;
     }
+
+    /** Brauzerda hali nusxa yo'q va server javobi kutilmoqda (birinchi ochilish). */
+    AB.waiting = function () { return !AB.Store.data.synced_at && AB.Store.online !== false; };
+    /** Yozuv topilmadi (yoki hali serverdan kelmagan). */
+    AB.missing = function (main, id) {
+        var wait = AB.waiting();
+        AB.view({ title: wait ? 'Yuklanmoqda' : 'Topilmadi', nav: 'katalog' });
+        main.innerHTML = X.head({ crumbs: [['Katalog', '#/katalog']], title: wait ? 'Yuklanmoqda…' : 'Yozuv topilmadi' }) + '<div class="wrap section">' +
+            (wait ? X.empty({ icon: 'refresh-cw', title: 'Umumiy bazadan yuklanmoqda…' }) : X.empty({ icon: 'circle-help', title: 'Yozuv #' + esc(id) + ' topilmadi', text: 'O\'chirilgan bo\'lishi mumkin.', slot: '<a class="btn" href="#/katalog">Katalogga qaytish</a>' })) + '</div>';
+    };
+    /** Serverdan yangilarini oladi; o'zgarish bo'lsa sahifa qayta chiziladi (forma to'ldirilayotgan bo'lsa — yo'q). */
+    AB.sync = function (quiet) {
+        var free = function () {
+            var el = document.activeElement;
+            return !document.getElementById('analog-form') && !(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.closest('#main'));
+        };
+        var first = !AB.Store.data.synced_at; // sahifada "yuklanmoqda" turibdi
+        return AB.Store.sync().then(function (n) {
+            if ((n || first) && free()) route();
+            return n;
+        }, function (err) {
+            if (!AB.Store.data.synced_at && free()) route(); // "yuklanmoqda" o'rniga aloqa yo'qligi
+            if (!quiet) AB.fail(err);
+        });
+    };
 
     pages.notfound = function (main) {
         AB.view({ title: 'Topilmadi' });
@@ -337,9 +364,11 @@
             '<button class="btn" type="button" data-export' + (rows.length ? '' : ' disabled') + '>' + icon('file-spreadsheet', 16) + '<span class="hide-sm"> Excel</span></button></div></div>' +
             '<div id="bulk"></div>';
 
-        if (!rows.length) {
+        if (!rows.length && AB.waiting()) {
+            h += '<div class="card">' + X.empty({ icon: 'refresh-cw', title: 'Umumiy bazadan yuklanmoqda…' }) + '</div>';
+        } else if (!rows.length) {
             var none = !AB.Store.all().length;
-            h += '<div class="card">' + X.empty({ icon: D.siteIcon, title: none ? 'Hali yozuvlar yo\'q' : 'Hech narsa topilmadi', text: none ? 'Birinchi yozuvni qo\'shing yoki Excel faylidan yuklang.' : 'Filtrlarni o\'zgartiring yoki yangi yozuv qo\'shing.',
+            h += '<div class="card">' + X.empty({ icon: D.siteIcon, title: none ? 'Hali yozuvlar yo\'q' : 'Hech narsa topilmadi', text: none ? (AB.Store.online === false ? 'Server bilan aloqa yo\'q — internetni tekshirib, sahifani yangilang.' : 'Birinchi yozuvni qo\'shing yoki Excel faylidan yuklang.') : 'Filtrlarni o\'zgartiring yoki yangi yozuv qo\'shing.',
                 slot: '<div class="row-flex" style="justify-content:center"><a class="btn btn-primary" href="#/qoshish">' + icon('plus', 16) + ' Qo\'shish</a>' + (none ? '<a class="btn" href="#/import">' + icon('upload', 16) + ' Excel dan yuklash</a>' : '') + '</div>' }) + '</div>';
         } else if (view === 'grid') {
             h += '<div class="card-grid is-3">' + shown.map(function (r) { return X.acard(r, { select: true, picked: state.sel[r.id] }); }).join('') + '</div>' + X.pagination(rows.length, page, per, function (p) { return link({ page: p }); });
@@ -394,8 +423,16 @@
                     var list = ids.map(function (id) { return AB.Store.get(id); });
                     if (b.dataset.b === 'fv') AB.download(D.id + '-fair-value-' + U.today() + '.json', JSON.stringify({ source: 'analog-bazasi', site: D.id, exported_at: new Date().toISOString(), items: list.map(D.toFV) }, null, 2), 'application/json');
                     if (b.dataset.b === 'csv') AB.download(D.id + '-tanlangan-' + U.today() + '.csv', AB.CSV.exportAnalogs(AB.prepared(list)));
-                    if (b.dataset.b === 'archive') { list.forEach(function (a) { AB.Store.update(a.id, { status: 'archived' }); }); state.sel = {}; AB.toast(list.length + ' ta arxivga olindi'); route(); }
-                    if (b.dataset.b === 'delete') { if (!confirm(list.length + ' ta yozuv butunlay o\'chiriladi. Davom etasizmi?')) return; AB.Store.remove(ids); state.sel = {}; AB.toast(list.length + ' ta o\'chirildi'); route(); }
+                    if (b.dataset.b === 'archive') {
+                        b.disabled = true;
+                        AB.Store.updateMany(list.map(function (a) { return { id: a.id, changes: { status: 'archived' } }; }))
+                            .then(function () { state.sel = {}; AB.toast(list.length + ' ta arxivga olindi'); route(); }, AB.fail);
+                    }
+                    if (b.dataset.b === 'delete') {
+                        if (!confirm(list.length + ' ta yozuv umumiy bazadan butunlay o\'chiriladi. Davom etasizmi?')) return;
+                        b.disabled = true;
+                        AB.Store.remove(ids).then(function () { state.sel = {}; AB.toast(list.length + ' ta o\'chirildi'); route(); }, AB.fail);
+                    }
                     if (b.dataset.b === 'clear') { state.sel = {}; route(); }
                 });
             });
@@ -440,11 +477,7 @@
 
     pages.analog = function (main, args, query) {
         var a = AB.Store.get(args[0]);
-        if (!a) {
-            AB.view({ title: 'Topilmadi', nav: 'katalog' });
-            main.innerHTML = X.head({ crumbs: [['Katalog', '#/katalog']], title: 'Yozuv topilmadi' }) + '<div class="wrap section">' + X.empty({ icon: 'circle-help', title: 'Yozuv #' + esc(args[0]) + ' topilmadi', slot: '<a class="btn" href="#/katalog">Katalogga qaytish</a>' }) + '</div>';
-            return;
-        }
+        if (!a) { AB.missing(main, args[0]); return; }
         var r = AB.prepared([a])[0], c = r.$, cat = D.category(a.category), st = AB.Store.settings();
         AB.view({ title: F.title(a), nav: 'katalog' });
         var peers = AB.filter(AB.prepared(), { category: a.category, months: 24 }).filter(function (x) { return x.$.unit !== null; });
@@ -546,12 +579,12 @@
         main.querySelectorAll('[data-fv-copy]').forEach(function (b) { b.addEventListener('click', function () { AB.copy(fv, 'fair-valuejs uchun ma\'lumot nusxalandi'); }); });
         main.querySelector('[data-fv-dl]').addEventListener('click', function () { AB.download(D.id + '-yozuv-' + a.id + '.json', fv, 'application/json'); });
         main.querySelector('[data-archive]').addEventListener('click', function () {
-            AB.Store.update(a.id, { status: a.status === 'archived' ? 'active' : 'archived' });
-            AB.toast(a.status === 'archived' ? 'Arxivga olindi' : 'Arxivdan qaytarildi'); route();
+            var to = a.status === 'archived' ? 'active' : 'archived';
+            AB.Store.update(a.id, { status: to }).then(function () { AB.toast(to === 'archived' ? 'Arxivga olindi' : 'Arxivdan qaytarildi'); route(); }, AB.fail);
         });
         main.querySelector('[data-delete]').addEventListener('click', function () {
-            if (!confirm('Yozuv #' + a.id + ' butunlay o\'chiriladi. Davom etasizmi?')) return;
-            AB.Store.remove(a.id); AB.toast('Yozuv #' + a.id + ' o\'chirildi'); AB.go(AB.href('katalog', { cat: a.category }));
+            if (!confirm('Yozuv #' + a.id + ' umumiy bazadan butunlay o\'chiriladi. Davom etasizmi?')) return;
+            AB.Store.remove(a.id).then(function () { AB.toast('Yozuv #' + a.id + ' o\'chirildi'); AB.go(AB.href('katalog', { cat: a.category })); }, AB.fail);
         });
         if (query.print) setTimeout(function () { window.print(); }, 400);
     };
@@ -612,6 +645,15 @@
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { document.body.classList.remove('nav-open', 'filters-open'); } });
         window.addEventListener('hashchange', route);
         route();
+        // Boshqalar qo'shgan/o'zgartirgan yozuvlar: ochilganda, sahifa almashganda (10 soniyada bir martadan ko'p emas),
+        // oynaga qaytilganda va har daqiqada
+        AB.sync(false);
+        window.addEventListener('hashchange', function () {
+            var at = Date.parse(AB.Store.data.synced_at || '') || 0;
+            if (Date.now() - at > 10000) AB.sync(true);
+        });
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) AB.sync(true); });
+        setInterval(function () { if (!document.hidden) AB.sync(true); }, 60000);
         var st = AB.Store.settings();
         if (!st.usd_rate || st.usd_rate_day !== U.today()) AB.Rates.refresh().then(function (rate) { if (rate) AB.refreshChrome(); });
     };
